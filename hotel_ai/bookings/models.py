@@ -253,6 +253,16 @@ class Booking(models.Model):
         related_name="bookings",
         help_text="Parent group booking if part of one.",
     )
+    early_check_in = models.TimeField(
+        null=True,
+        blank=True,
+        help_text="Requested early check-in time; may incur surcharge.",
+    )
+    late_check_out = models.TimeField(
+        null=True,
+        blank=True,
+        help_text="Requested late check-out time; may incur surcharge.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -579,3 +589,35 @@ class DigitalKey(models.Model):
         self.status = DigitalKey.Status.INVALIDATED
         self.invalidated_at = timezone.now()
         self.save(update_fields=["status", "invalidated_at"])
+
+
+class EarlyLateSurcharge(models.Model):
+    """Surcharge rule for early check-in or late check-out on a room type."""
+
+    class SurchargeType(models.TextChoices):
+        EARLY_CHECK_IN = "early_check_in", "Early Check-In"
+        LATE_CHECK_OUT = "late_check_out", "Late Check-Out"
+
+    room_type = models.ForeignKey(
+        RoomType, on_delete=models.CASCADE, related_name="surcharge_rules"
+    )
+    surcharge_type = models.CharField(
+        max_length=20, choices=SurchargeType.choices
+    )
+    time_threshold = models.TimeField(help_text="Guests arriving before / leaving after this time incur the surcharge.")
+    amount = models.DecimalField(
+        max_digits=8, decimal_places=2, help_text="Flat surcharge amount."
+    )
+    currency = models.CharField(max_length=3, default="PLN")
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["room_type", "surcharge_type"]
+        verbose_name = "early/late surcharge rule"
+        verbose_name_plural = "early/late surcharge rules"
+
+    def __str__(self) -> str:
+        label = "early" if self.surcharge_type == "early_check_in" else "late"
+        return f"{label} {label.title()} for {self.room_type.name} ({self.amount} {self.currency})"

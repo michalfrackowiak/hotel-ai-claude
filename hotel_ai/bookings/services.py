@@ -23,6 +23,8 @@ from .models import (
     BookingStatus,
     CancellationPolicy,
     Client,
+    DigitalKey,
+    EarlyLateSurcharge,
     GroupBooking,
     LoyaltyPoint,
     Notification,
@@ -31,7 +33,6 @@ from .models import (
     Room,
     RoomType,
     WaitlistEntry,
-    DigitalKey,
 )
 
 
@@ -743,10 +744,84 @@ def get_or_create_digital_key(booking: Booking) -> DigitalKey:
     """Return existing key or create a new one for the booking."""
     if hasattr(booking, "digital_key"):
         dk = booking.digital_key
-        if dk.status == DigitalKey.Status.INACTIVE:
+        if dk.status == DigitalKey.Status.INVALIDATED:
             return issue_digital_key(booking)
         return dk
     return issue_digital_key(booking)
+
+
+def calculate_early_late_surcharge(
+    room_type: RoomType,
+    check_in_time: Optional[_dt.time] = None,
+    check_out_time: Optional[_dt.time] = None,
+) -> Decimal:
+    """Calculate total early/late surcharge based on requested times."""
+    surplus = Decimal("0.00")
+    for rule in EarlyLateSurcharge.objects.filter(room_type=room_type, active=True):
+        if rule.surcharge_type == EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN:
+            if check_in_time is not None and check_in_time < rule.time_threshold:
+                surplus += rule.amount
+        elif rule.surcharge_type == EarlyLateSurcharge.SurchargeType.LATE_CHECK_OUT:
+            if check_out_time is not None and check_out_time > rule.time_threshold:
+                surplus += rule.amount
+    return surplus
+
+
+def estimate_surcharges(
+    room_type: RoomType,
+    check_in_time: Optional[_dt.time] = None,
+    check_out_time: Optional[_dt.time] = None,
+) -> list:
+    """Return list of applicable surcharges with descriptions."""
+    details = []
+    for rule in EarlyLateSurcharge.objects.filter(room_type=room_type, active=True):
+        applied = False
+        desc = ""
+        if rule.surcharge_type == EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN:
+            if check_in_time is not None and check_in_time < rule.time_threshold:
+                applied = True
+                desc = f"Early check-in before {rule.time_threshold.strftime('%H:%M')}: +{rule.amount} {rule.currency}"
+        elif rule.surcharge_type == EarlyLateSurcharge.SurchargeType.LATE_CHECK_OUT:
+            if check_out_time is not None and check_out_time > rule.time_threshold:
+                applied = True
+                desc = f"Late check-out after {rule.time_threshold.strftime('%H:%M')}: +{rule.amount} {rule.currency}"
+        if applied:
+            details.append({"type": rule.surcharge_type, "amount": str(rule.amount), "currency": rule.currency, "description": desc})
+    return details
+
+
+def apply_early_late_times(
+    booking: Booking,
+    *,
+    check_in_time: Optional[_dt.time] = None,
+    check_out_time: Optional[_dt.time] = None,
+) -> tuple[Booking, Decimal]:
+    """Apply early/late check-in/out times and adjust price by any surcharges."""
+    old_early = booking.early_check_in
+    old_late = booking.late_check_out
+    booking.early_check_in = check_in_time
+    booking.late_check_out = check_out_time
+    old_surcharge = calculate_early_late_surcharge(
+        booking.room.room_type, old_early, old_late
+    )
+    new_surcharge = calculate_early_late_surcharge(
+        booking.room.room_type, check_in_time, check_out_time
+    )
+    delta = new_surcharge - old_surcharge
+    if delta != Decimal("0.00"):
+        booking.total_price += delta
+        booking.save(update_fields=["total_price", "early_check_in", "late_check_out", "updated_at"])
+    else:
+        booking.save(update_fields=["early_check_in", "late_check_out", "updated_at"])
+    BookingLog.objects.create(
+        booking=booking,
+        action="surcharges_applied",
+        notes=(
+            f"Surcharges adjusted: {old_early}->{check_in_time} (early), "
+            f"{old_late}->{check_out_time} (late). Price change: {delta:+.2f} {booking.currency}"
+        ),
+    )
+    return booking, delta
 
 
 __all__ = [
@@ -779,4 +854,7 @@ __all__ = [
     "issue_digital_key",
     "invalidate_digital_key",
     "get_or_create_digital_key",
+    "calculate_early_late_surcharge",
+    "estimate_surcharges",
+    "apply_early_late_times",
 ]

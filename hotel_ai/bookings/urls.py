@@ -42,6 +42,8 @@ from .views import (
     WaitlistCheckView,
     DigitalKeyCreateView,
     DigitalKeyDetailView,
+    SurchargeEstimateView,
+    SurchargeApplyView,
 )
 
 app_name = "bookings"
@@ -86,4 +88,6 @@ urlpatterns = [
     path("waitlist/check/", WaitlistCheckView.as_view(), name="waitlist-check"),
     path("digital-keys/<int:pk>/", DigitalKeyDetailView.as_view(), name="digital-key-detail"),
     path("bookings/<int:pk>/key/", DigitalKeyCreateView.as_view(), name="digital-key-create"),
+    path("surcharges/estimate/", SurchargeEstimateView.as_view(), name="surcharges-estimate"),
+    path("bookings/<int:pk>/surcharges/", SurchargeApplyView.as_view(), name="surcharges-apply"),
 ]

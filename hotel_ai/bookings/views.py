@@ -48,10 +48,13 @@ from hotel_ai.bookings.services import (
     issue_digital_key,
     invalidate_digital_key,
     get_or_create_digital_key,
+    calculate_early_late_surcharge,
+    estimate_surcharges,
+    apply_early_late_times,
 )
 from hotel_ai.bookings.invoices import generate_invoice_pdf
 
-from .models import Booking, BookingLog, BookingStatus, Client, GroupBooking, LoyaltyPoint, Notification, PromoCode, RatePlan, Room, RoomType, WaitlistEntry, DigitalKey
+from .models import Booking, BookingLog, BookingStatus, Client, DigitalKey, EarlyLateSurcharge, GroupBooking, LoyaltyPoint, Notification, PromoCode, RatePlan, Room, RoomType, WaitlistEntry
 from .serializers import (
     AvailabilityRequestSerializer,
     AvailabilityResponseSerializer,
@@ -76,6 +79,9 @@ from .serializers import (
     WaitlistEntrySerializer,
     WaitlistEntryCreateSerializer,
     DigitalKeySerializer,
+    SurchargeRuleSerializer,
+    SurchargeEstimateSerializer,
+    BookingEarlyLateSerializer,
 )
 
 
@@ -1251,3 +1257,76 @@ class DigitalKeyDetailView(APIView):
             return JsonResponse({"detail": "Digital key not found"}, status=404)
         invalidate_digital_key(key)
         return JsonResponse({"message": "Digital key invalidated."})
+
+
+class SurchargeEstimateView(APIView):
+    """GET /api/surcharges/estimate/?room_type=<id>&check_in_time=<HH:MM>&check_out_time=<HH:MM>"""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        from decimal import Decimal as _Decimal
+        room_type_id = request.query_params.get("room_type")
+        if not room_type_id:
+            return JsonResponse({"detail": "room_type parameter required"}, status=400)
+        try:
+            room_type = RoomType.objects.get(pk=int(room_type_id))
+        except (ValueError, RoomType.DoesNotExist):
+            return JsonResponse({"detail": "Invalid or missing room_type"}, status=400)
+        check_in_time = self._parse_time(request.query_params.get("check_in_time"))
+        check_out_time = self._parse_time(request.query_params.get("check_out_time"))
+        details = estimate_surcharges(room_type, check_in_time, check_out_time)
+        total = sum((_Decimal(d["amount"]) for d in details), _Decimal("0.00"))
+        first_rule = room_type.surcharge_rules.first()
+        currency = (details[0]["currency"] if details else first_rule.currency if first_rule else "PLN")
+        return JsonResponse({
+            "surcharges": details,
+            "total_surcharge": str(total),
+            "currency": currency,
+            "room_type": room_type.name,
+        })
+
+    @staticmethod
+    def _parse_time(value):
+        if not value:
+            return None
+        parts = str(value).split(":")
+        try:
+            h, m = int(parts[0]), int(parts[1])
+            if not (0 <= h <= 23 and 0 <= m <= 59):
+                raise ValueError
+            import datetime as _dt
+            return _dt.time(h, m)
+        except (ValueError, IndexError):
+            return None
+
+
+class SurchargeApplyView(APIView):
+    """POST /api/bookings/<pk>/surcharges/ — apply early/late times and recalculate price."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request, pk):
+        serializer = BookingEarlyLateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return JsonResponse({"detail": serializer.errors}, status=400)
+        try:
+            booking = Booking.objects.select_related("room", "room__room_type").get(pk=pk)
+        except Booking.DoesNotExist:
+            return JsonResponse({"detail": "Booking not found"}, status=404)
+        try:
+            updated_booking, delta = apply_early_late_times(
+                booking,
+                check_in_time=serializer.validated_data.get("early_check_in"),
+                check_out_time=serializer.validated_data.get("late_check_out"),
+            )
+        except Exception as exc:
+            return JsonResponse({"detail": str(exc)}, status=400)
+        return JsonResponse({
+            "booking_id": updated_booking.id,
+            "new_total_price": str(updated_booking.total_price),
+            "delta": str(delta),
+            "currency": updated_booking.currency,
+            "early_check_in": str(updated_booking.early_check_in) if updated_booking.early_check_in else None,
+            "late_check_out": str(updated_booking.late_check_out) if updated_booking.late_check_out else None,
+        })

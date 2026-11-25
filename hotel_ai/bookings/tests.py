@@ -49,6 +49,9 @@ from hotel_ai.bookings.services import (
     issue_digital_key,
     invalidate_digital_key,
     get_or_create_digital_key,
+    calculate_early_late_surcharge,
+    estimate_surcharges,
+    apply_early_late_times,
 )
 
 
@@ -442,3 +445,179 @@ def test_issue_digital_key_already_exists(client, double):
     issue_digital_key(booking)
     with pytest.raises(ValueError, match="already exists"):
         issue_digital_key(booking)
+
+# ---------------------------------------------------------------------------
+# Early/Late Surcharge tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_surcharge_estimate_no_rules(client, double):
+    """No surcharges when no rules exist."""
+    rt = double[0]
+    resp = client.get(f"/api/surcharges/estimate/?room_type={rt.id}&check_in_time=08:00")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["surcharges"] == []
+    assert data["total_surcharge"] == "0.00"
+
+
+@pytest.mark.django_db
+def test_surcharge_estimate_applies_early_check_in(client, double):
+    """Surcharge triggered when check-in before threshold."""
+    from hotel_ai.bookings.models import EarlyLateSurcharge
+    rt = double[0]
+    EarlyLateSurcharge.objects.create(
+        room_type=rt,
+        surcharge_type=EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN,
+        time_threshold=_dt.time(9, 0),
+        amount=Decimal("50.00"),
+        currency="PLN",
+        active=True,
+    )
+    resp = client.get(f"/api/surcharges/estimate/?room_type={rt.id}&check_in_time=08:00")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data["surcharges"]) == 1
+    assert data["surcharges"][0]["type"] == "early_check_in"
+    assert data["total_surcharge"] == "50.00"
+
+
+@pytest.mark.django_db
+def test_surcharge_estimate_no_trigger_when_within(client, double):
+    """No surcharge when check-in is after threshold."""
+    from hotel_ai.bookings.models import EarlyLateSurcharge
+    rt = double[0]
+    EarlyLateSurcharge.objects.create(
+        room_type=rt,
+        surcharge_type=EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN,
+        time_threshold=_dt.time(9, 0),
+        amount=Decimal("50.00"),
+        currency="PLN",
+        active=True,
+    )
+    resp = client.get(f"/api/surcharges/estimate/?room_type={rt.id}&check_in_time=10:00")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["surcharges"] == []
+    assert data["total_surcharge"] == "0.00"
+
+
+@pytest.mark.django_db
+def test_surcharge_apply_via_api(client, double):
+    """POST /api/bookings/<pk>/surcharges/ adjusts total_price."""
+    from hotel_ai.bookings.models import Booking, BookingStatus, EarlyLateSurcharge
+    rt, room = double
+    customer = Client.objects.create(first_name="Test", last_name="User", email="sur@test.com")
+    EarlyLateSurcharge.objects.create(
+        room_type=rt,
+        surcharge_type=EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN,
+        time_threshold=_dt.time(9, 0),
+        amount=Decimal("50.00"),
+        currency="PLN",
+        active=True,
+    )
+    booking = Booking.objects.create(
+        room=room,
+        client=customer,
+        check_in=_dt.date(2026, 12, 1),
+        check_out=_dt.date(2026, 12, 2),
+        status=BookingStatus.CONFIRMED,
+        total_price=Decimal("300.00"),
+    )
+    resp = client.post(
+        f"/api/bookings/{booking.id}/surcharges/",
+        json.dumps({"early_check_in": "08:00"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["new_total_price"] == "350.00"
+    assert data["delta"] == "50.00"
+
+
+@pytest.mark.django_db
+def test_surcharge_estimate_missing_room_type(client):
+    resp = client.get("/api/surcharges/estimate/")
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_service_calculate_early_late_surcharge_with_both(client, double):
+    """Both early and late surcharges combine correctly."""
+    from hotel_ai.bookings.models import EarlyLateSurcharge
+    rt = double[0]
+    EarlyLateSurcharge.objects.create(
+        room_type=rt,
+        surcharge_type=EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN,
+        time_threshold=_dt.time(9, 0),
+        amount=Decimal("50.00"),
+        currency="PLN",
+        active=True,
+    )
+    EarlyLateSurcharge.objects.create(
+        room_type=rt,
+        surcharge_type=EarlyLateSurcharge.SurchargeType.LATE_CHECK_OUT,
+        time_threshold=_dt.time(11, 0),
+        amount=Decimal("75.00"),
+        currency="PLN",
+        active=True,
+    )
+    total = calculate_early_late_surcharge(rt, _dt.time(8, 0), _dt.time(13, 0))
+    assert total == Decimal("125.00")
+
+
+@pytest.mark.django_db
+def test_service_apply_clears_existing_surcharge(client, double):
+    """Clearing a time removes its surcharge from price."""
+    from hotel_ai.bookings.models import Booking, BookingStatus, EarlyLateSurcharge
+    rt, room = double
+    customer = Client.objects.create(first_name="Clr", last_name="X", email="clr@test.com")
+    EarlyLateSurcharge.objects.create(
+        room_type=rt,
+        surcharge_type=EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN,
+        time_threshold=_dt.time(9, 0),
+        amount=Decimal("50.00"),
+        currency="PLN",
+        active=True,
+    )
+    booking = Booking.objects.create(
+        room=room,
+        client=customer,
+        check_in=_dt.date(2026, 12, 1),
+        check_out=_dt.date(2026, 12, 2),
+        status=BookingStatus.CONFIRMED,
+        total_price=Decimal("350.00"),
+        early_check_in=_dt.time(8, 0),
+    )
+    updated, delta = apply_early_late_times(booking, check_in_time=None)
+    assert delta == Decimal("-50.00")
+    assert updated.total_price == Decimal("300.00")
+    assert updated.early_check_in is None
+
+
+@pytest.mark.django_db
+def test_service_creates_log_on_apply(client, double):
+    """A surcharges_applied log entry is created on each call."""
+    from hotel_ai.bookings.models import Booking, BookingStatus, EarlyLateSurcharge
+    rt, room = double
+    customer = Client.objects.create(first_name="Log", last_name="X", email="log@test.com")
+    EarlyLateSurcharge.objects.create(
+        room_type=rt,
+        surcharge_type=EarlyLateSurcharge.SurchargeType.EARLY_CHECK_IN,
+        time_threshold=_dt.time(9, 0),
+        amount=Decimal("50.00"),
+        active=True,
+    )
+    booking = Booking.objects.create(
+        room=room,
+        client=customer,
+        check_in=_dt.date(2026, 12, 1),
+        check_out=_dt.date(2026, 12, 2),
+        status=BookingStatus.CONFIRMED,
+        total_price=Decimal("300.00"),
+    )
+    apply_early_late_times(booking, check_in_time=_dt.time(8, 0))
+    assert BookingLog.objects.filter(
+        booking=booking, action="surcharges_applied"
+    ).exists()

@@ -2,7 +2,7 @@
 
 from rest_framework import serializers
 
-from .models import Booking, BookingLog, BookingStatus, Client, GroupBooking, LoyaltyPoint, Notification, PricingRule, Room, RoomType, PromoCode, RatePlan, WaitlistEntry, DigitalKey
+from .models import Booking, BookingLog, BookingStatus, Client, DigitalKey, EarlyLateSurcharge, GroupBooking, LoyaltyPoint, Notification, PricingRule, Room, RoomType, PromoCode, RatePlan, WaitlistEntry
 from .services import (
     calculate_total,
     effective_price,
@@ -387,6 +387,44 @@ class DigitalKeySerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "code", "created_at", "invalidated_at")
 
 
+class SurchargeRuleSerializer(serializers.ModelSerializer):
+    room_type_name = serializers.CharField(source="room_type.name", read_only=True)
+
+    class Meta:
+        model = EarlyLateSurcharge
+        fields = (
+            "id",
+            "room_type",
+            "room_type_name",
+            "surcharge_type",
+            "time_threshold",
+            "amount",
+            "currency",
+            "active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+
+class SurchargeEstimateSerializer(serializers.Serializer):
+    surcharges = serializers.ListField(child=serializers.DictField())
+    total_surcharge = serializers.DecimalField(max_digits=8, decimal_places=2)
+    currency = serializers.CharField()
+    room_type = serializers.CharField()
+    room_type_name = serializers.CharField()
+
+
+class BookingEarlyLateSerializer(serializers.Serializer):
+    early_check_in = serializers.TimeField(allow_null=True, required=False)
+    late_check_out = serializers.TimeField(allow_null=True, required=False)
+
+    def validate(self, attrs):
+        if not any(v is not None for v in attrs.values()):
+            raise serializers.ValidationError("At least one of early_check_in or late_check_out is required.")
+        return attrs
+
+
 __all__ = [
     "RoomTypeSerializer",
     "RoomSerializer",
@@ -412,4 +450,7 @@ __all__ = [
     "WaitlistEntrySerializer",
     "WaitlistEntryCreateSerializer",
     "DigitalKeySerializer",
+    "SurchargeRuleSerializer",
+    "SurchargeEstimateSerializer",
+    "BookingEarlyLateSerializer",
 ]
