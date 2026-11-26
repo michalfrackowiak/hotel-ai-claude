@@ -7,6 +7,7 @@ here so the business rules have a single, testable home.
 from __future__ import annotations
 
 import datetime as _dt
+from contextlib import contextmanager
 from decimal import Decimal
 from typing import Iterable, Optional
 
@@ -14,6 +15,17 @@ import logging
 
 from django.db import models, transaction
 from django.utils import timezone
+from django.utils.translation import activate, deactivate, gettext as _
+
+
+@contextmanager
+def _lang(lang: str):
+    """Temporarily activate a language for gettext evaluation."""
+    activate(lang)
+    try:
+        yield
+    finally:
+        deactivate()
 
 logger = logging.getLogger(__name__)
 
@@ -228,10 +240,10 @@ def create_booking(
 
     # Create in-app notification.
     try:
-        booking.send_notification(
-            Notification.Type.CONFIRMED,
-            f"Your booking at room {booking.room.room_number} has been confirmed!",
-        )
+        ctx = {"booking": booking}
+        with _lang(booking.client.language or "en"):
+            msg = _("Your booking at room %(room_number)s has been confirmed!") % {"room_number": booking.room.room_number}
+        booking.send_notification(Notification.Type.CONFIRMED, msg)
     except Exception:  # noqa: BLE001
         logger.debug("Notification creation failed for booking %s", booking.id, exc_info=True)
 
@@ -272,10 +284,10 @@ def check_in_booking(booking: Booking) -> Booking:
 
     # Create in-app notification.
     try:
-        booking.send_notification(
-            Notification.Type.CHECKED_IN,
-            f"Welcome! You have checked into room {booking.room.room_number}.",
-        )
+        ctx = {"booking": booking}
+        with _lang(booking.client.language or "en"):
+            msg = _("Welcome! You have checked into room %(room_number)s.") % {"room_number": booking.room.room_number}
+        booking.send_notification(Notification.Type.CHECKED_IN, msg)
     except Exception:  # noqa: BLE001
         logger.debug("Notification creation failed for booking %s", booking.id, exc_info=True)
 
@@ -330,10 +342,10 @@ def cancel_booking(booking: Booking) -> Booking:
 
         # Create in-app notification.
         try:
-            booking.send_notification(
-                Notification.Type.CANCELLED,
-                f"Your booking at room {booking.room.room_number} has been cancelled.",
-            )
+            ctx = {"booking": booking}
+            with _lang(booking.client.language or "en"):
+                msg = _("Your booking at room %(room_number)s has been cancelled.") % {"room_number": booking.room.room_number}
+            booking.send_notification(Notification.Type.CANCELLED, msg)
         except Exception:  # noqa: BLE001
             logger.debug("Notification creation failed for booking %s", booking.id, exc_info=True)
 
@@ -614,16 +626,15 @@ def create_group_booking(
         
         group.total_price = total_price
         group.save(update_fields=["total_price"])
-        
-        # Create notifications for each booking
-        for b in created:
-            try:
-                b.send_notification(
-                    Notification.Type.CONFIRMED,
-                    f"Your booking at room {b.room.room_number} as part of group '{name}' has been confirmed!",
-                )
-            except Exception:
-                logger.debug("Notification creation failed for group booking %s", b.id, exc_info=True)
+    # Create notifications for each booking
+    for b in created:
+        try:
+            ctx = {"booking": b}
+            with _lang(b.client.language or "en"):
+                m = _("Your booking at room %(room_number)s as part of group '%(name)s' has been confirmed!") % {"room_number": b.room.room_number, "name": name}
+            b.send_notification(Notification.Type.CONFIRMED, m)
+        except Exception:
+            logger.debug("Notification creation failed for group booking %s", b.id, exc_info=True)
     
     return group, created
 
@@ -674,14 +685,20 @@ def mark_waitlist_as_booked(entry: WaitlistEntry) -> WaitlistEntry:
         raise ValueError("Can only mark a notified entry as booked.")
     entry.status = WaitlistEntry.Status.BOOKED
     entry.save(update_fields=["status", "updated_at"])
+    with _lang(entry.client.language or "en"):
+        msg = _(
+            "Your waitlist request for a %(room_type)s room "
+            "(%(check_in)s → %(check_out)s) "
+            "has been converted into a confirmed booking!"
+        ) % {
+            "room_type": entry.room_type.name,
+            "check_in": entry.check_in.strftime("%Y-%m-%d"),
+            "check_out": entry.check_out.strftime("%Y-%m-%d"),
+        }
     Notification.objects.create(
         type=Notification.Type.CONFIRMED,
         recipient=entry.client,
-        message=(
-            f"Your waitlist request for a {entry.room_type.name} room "
-            f"({entry.check_in:%Y-%m-%d} → {entry.check_out:%Y-%m-%d}) "
-            f"has been converted into a confirmed booking!"
-        ),
+        message=msg,
     )
     return entry
 

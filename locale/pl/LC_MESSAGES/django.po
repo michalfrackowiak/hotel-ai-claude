@@ -1,0 +1,123 @@
+# Polish translations for hotel_ai bookings email templates
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: pl\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Your Booking is Confirmed!"
+msgstr "Twoja Rezerwacja jest Potwierdzona!"
+
+msgid "Dear %(first_name)s,"
+msgstr "Szanowny/a %(first_name)s,"
+
+msgid "We're delighted to confirm your reservation."
+msgstr "Z przyjemnością potwierdzamy Twoją rezerwację."
+
+msgid "Check-in"
+msgstr "Zameldowanie"
+
+msgid "Check-out"
+msgstr "Wymeldowanie"
+
+msgid "Nights"
+msgstr "Noce"
+
+msgid "Guests"
+msgstr "Goście"
+
+msgid "Room"
+msgstr "Pokój"
+
+msgid "Total"
+msgstr "Razem"
+
+msgid "Special notes:"
+msgstr "Uwagi specjalne:"
+
+msgid "Manage Your Booking"
+msgstr "Zarządzaj Rezerwacją"
+
+msgid "Reminder: Your Stay Begins Tomorrow"
+msgstr "Przypomnienie: Twój Pobyt Zaczyna się Jutro"
+
+msgid "This is a friendly reminder that your stay begins tomorrow."
+msgstr "To przyjazne przypomnienie, że Twój pobyt zaczyna się jutro."
+
+msgid "Check-in date"
+msgstr "Data zameldowania"
+
+msgid "Room type"
+msgstr "Typ pokoju"
+
+msgid "Standard check-in time is 3:00 PM. If you expect to arrive after hours, please let us know in advance."
+msgstr "Standardowa godzina zameldowania to 15:00. Jeśli planujesz przyjazd po tej godzinie, poinformuj nas z wyprzedzeniem."
+
+msgid "Your estimated arrival time: "
+msgstr "Szacowana godzina przyjazdu: "
+
+msgid "How was your stay?"
+msgstr "Jak oceniasz swój pobyt?"
+
+msgid "Thank you for staying with us! We hope you had a wonderful experience. Your feedback helps us improve."
+msgstr "Dziękujemy za pobyt! Mamy nadzieję, że było wspaniale. Twoja opinia pomaga nam się doskonalić."
+
+msgid "Stay dates"
+msgstr "Daty pobytu"
+
+msgid "Would you mind taking a quick moment to rate your stay? Simply click the button below."
+msgstr "Czy możesz poświęcić chwilę na ocenę pobytu? Kliknij poniższy przycisk."
+
+msgid "Leave a Review"
+msgstr "Zostaw Opinię"
+
+msgid "If you have any issues during your stay that weren't resolved, please contact us immediately so we can make it right."
+msgstr "Jeśli podczas pobytu miałeś/aś problemy, które nie zostały rozwiązane, skontaktuj się z nami natychmiast, abyśmy mogli to naprawić."
+
+msgid "Booking #"
+msgstr "Rezerwacja #"
+
+msgid "Guest:"
+msgstr "Gość:"
+
+msgid "Room:"
+msgstr "Pokój:"
+
+msgid "Check-in:"
+msgstr "Zameldowanie:"
+
+msgid "Check-out:"
+msgstr "Wymeldowanie:"
+
+msgid "Nights:"
+msgstr "Noce:"
+
+msgid "Total:"
+msgstr "Razem:"
+
+msgid "Rate plan:"
+msgstr "Plan rates:"
+
+msgid "Your booking is confirmed!"
+msgstr "Twoja rezerwacja jest potwierdzona!"
+
+msgid "Welcome! You have checked in."
+msgstr "Witamy! Zostałeś(a) odebrany(a)."
+
+msgid "Reminder: Check-in on %s"
+msgstr "Przypomnienie: Zameldowanie w %s"
+
+msgid "Your booking at room %(room_number)s has been confirmed!"
+msgstr "Twoja rezerwacja w pokoju %(room_number)s została potwierdzona!"
+
+msgid "Welcome! You have checked into room %(room_number)s."
+msgstr "Witamy! Zostałeś(a) odebrany(a) do pokoju %(room_number)s."
+
+msgid "Your booking at room %(room_number)s has been cancelled."
+msgstr "Twoja rezerwacja w pokoju %(room_number)s została anulowana."
+
+msgid "Your waitlist request for a %(room_type)s room (%(check_in)s → %(check_out)s) has been converted into a confirmed booking!"
+msgstr "Twoja prośba o zapis na listę oczekujących na %(room_type)s pokój (%(check_in)s → %(check_out)s) została przekształcona na confirmed booking!"
+
+msgid "All rights reserved."
+msgstr "Wszelkie prawa zastrzeżone."

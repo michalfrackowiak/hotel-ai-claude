@@ -60,12 +60,21 @@ def format_booking_message(booking, subject: str = "") -> str:
     if subject:
         lines.append(subject)
     lines.append(f"Booking #{booking.id}")
-    lines.append(f"Guest: {booking.client.full_name}")
-    lines.append(f"Room: {booking.room.room_number} ({booking.room.room_type.name})")
-    lines.append(f"Check-in: {booking.check_in.strftime('%Y-%m-%d')}")
-    lines.append(f"Check-out: {booking.check_out.strftime('%Y-%m-%d')}")
-    lines.append(f"Nights: {booking.nights}")
-    lines.append(f"Total: {booking.total_price:.2f} {booking.currency}")
+    # Use client's language to determine labels
+    if booking.client.language and booking.client.language.startswith("pl"):
+        lines.append(f"Pokój: {booking.room.room_number} ({booking.room.room_type.name})")
+        lines.append(f"Gość: {booking.client.full_name}")
+        lines.append(f"Zameldowanie: {booking.check_in.strftime('%Y-%m-%d')}")
+        lines.append(f"Wymeldowanie: {booking.check_out.strftime('%Y-%m-%d')}")
+        lines.append(f"Noce: {booking.nights}")
+        lines.append(f"Razem: {booking.total_price:.2f} {booking.currency}")
+    else:
+        lines.append(f"Room: {booking.room.room_number} ({booking.room.room_type.name})")
+        lines.append(f"Guest: {booking.client.full_name}")
+        lines.append(f"Check-in: {booking.check_in.strftime('%Y-%m-%d')}")
+        lines.append(f"Check-out: {booking.check_out.strftime('%Y-%m-%d')}")
+        lines.append(f"Nights: {booking.nights}")
+        lines.append(f"Total: {booking.total_price:.2f} {booking.currency}")
     if booking.rate_plan:
         lines.append(f"Rate plan: {booking.rate_plan.name}")
     return "\n".join(lines)
@@ -80,7 +89,7 @@ def send_sms_reminder(booking) -> bool:
     """Send check-in reminder via SMS."""
     return _send_message(
         booking.client.phone,
-        format_booking_message(booking, f"Reminder: Check-in on {booking.check_in.strftime('%A, %B %d')}"),
+        format_booking_message(booking, "Reminder: Check-in on {0}").format(booking.check_in.strftime("%A, %B %d")),
     )
 
 
@@ -98,7 +107,7 @@ def send_whatsapp_reminder(booking) -> bool:
     """Send check-in reminder via WhatsApp."""
     return _send_message(
         booking.client.phone,
-        format_booking_message(booking, f"Reminder: Check-in on {booking.check_in.strftime('%A, %B %d')}"),
+        format_booking_message(booking, "Reminder: Check-in on {0}").format(booking.check_in.strftime("%A, %B %d")),
         channel="whatsapp",
     )
 

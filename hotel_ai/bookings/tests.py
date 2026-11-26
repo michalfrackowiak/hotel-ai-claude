@@ -626,6 +626,119 @@ def test_service_creates_log_on_apply(client, double):
 
 
 # ---------------------------------------------------------------------------
+# Task #33: Template localization tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_email_subject_translated_for_polish_client(django_db_blocker):
+    """Email subjects are translated for Polish-language clients."""
+    from django.core import mail
+    from django.test import override_settings
+    from hotel_ai.bookings.emails import send_booking_confirmation
+    from hotel_ai.bookings.models import Client, Booking, Room, RoomType
+
+    # Create Polish client
+    pl_client = Client.objects.create(first_name="Jan", last_name="Kowalski", email="jan@test.com", language="pl")
+    pl_rt = RoomType.objects.create(name="Single", base_price_per_night=Decimal("200.00"), capacity=1)
+    pl_room = Room.objects.create(room_number="101", room_type=pl_rt, floor=1)
+    booking = Booking.objects.create(room=pl_room, client=pl_client, check_in=_dt.date(2026, 12, 1), check_out=_dt.date(2026, 12, 2), status="confirmed", total_price=Decimal("200.00"))
+
+    with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+        send_booking_confirmation(booking)
+        # The Polish translation of "Your Booking is Confirmed!" is "Twoja Rezerwacja jest Potwierdzona!"
+        assert "Twoja Rezerwacja jest Potwierdzona!" in mail.outbox[0].subject
+
+
+@pytest.mark.django_db
+def test_sms_message_translated_for_polish_client(django_db_blocker):
+    """SMS messages are translated for Polish-language clients."""
+    from unittest.mock import patch
+    from hotel_ai.bookings.sms import format_booking_message
+    from hotel_ai.bookings.models import Client, Booking, Room, RoomType
+
+    # Create Polish client
+    pl_client = Client.objects.create(first_name="Jan", last_name="Kowalski", email="jan@test.com", language="pl")
+    pl_rt = RoomType.objects.create(name="PolishDouble", base_price_per_night=Decimal("300.00"), capacity=2)
+    pl_room = Room.objects.create(room_number="201", room_type=pl_rt, floor=1)
+    booking = Booking.objects.create(room=pl_room, client=pl_client, check_in=_dt.date(2026, 12, 1), check_out=_dt.date(2026, 12, 3), status="confirmed", total_price=Decimal("600.00"), rate_plan=None)
+
+    # Polish labels: "Pokój", "Noce", "Razem"
+    msg = format_booking_message(booking)
+    assert "Pokój:" in msg, f"Expected 'Pokój:' in message but got: {msg}"
+    assert "Noce:" in msg, f"Expected 'Noce:' in message but got: {msg}"
+    assert "Razem:" in msg, f"Expected 'Razem:' in message but got: {msg}"
+
+    # English client should get English labels
+    en_client = Client.objects.create(first_name="John", last_name="Doe", email="john@test.com", language="en")
+    en_rt = RoomType.objects.create(name="EnglishDouble", base_price_per_night=Decimal("300.00"), capacity=2)
+    en_room = Room.objects.create(room_number="301", room_type=en_rt, floor=1)
+    booking2 = Booking.objects.create(room=en_room, client=en_client, check_in=_dt.date(2026, 12, 1), check_out=_dt.date(2026, 12, 3), status="confirmed", total_price=Decimal("600.00"), rate_plan=None)
+    msg_en = format_booking_message(booking2)
+    assert "Room:" in msg_en, f"Expected 'Room:' in message but got: {msg_en}"
+    assert "Nights:" in msg_en, f"Expected 'Nights:' in message but got: {msg_en}"
+    assert "Total:" in msg_en, f"Expected 'Total:' in message but got: {msg_en}"
+
+
+@pytest.mark.django_db
+def test_notification_message_translated(django_db_blocker):
+    """In-app notification messages are translated for Polish-language clients."""
+    from hotel_ai.bookings.services import create_booking
+    from hotel_ai.bookings.models import Client, Booking, Room, RoomType
+
+    # Create Polish client
+    pl_client = Client.objects.create(first_name="Jan", last_name="Kowalski", email="jan@test.com", language="pl")
+    pl_rt = RoomType.objects.create(name="PolishSingle", base_price_per_night=Decimal("200.00"), capacity=1)
+    pl_room = Room.objects.create(room_number="101", room_type=pl_rt, floor=1)
+    # Create booking directly to avoid overlap issues
+    booking = Booking.objects.create(
+        room=pl_room,
+        client=pl_client,
+        check_in=_dt.date(2026, 12, 1),
+        check_out=_dt.date(2026, 12, 2),
+        status="confirmed",
+        total_price=Decimal("200.00"),
+    )
+
+    # create_booking creates a CONFIRMED notification - check the message
+    # Use the same room to avoid overlap, but create a new one
+    with django_db_blocker.unblock():
+        # Create another booking on the same room after the first one checks out
+        booking2_room = Room.objects.create(room_number="102", room_type=pl_rt, floor=1)
+        create_booking(room=booking2_room, client=pl_client, check_in=_dt.date(2026, 12, 3), check_out=_dt.date(2026, 12, 5), guests=1)
+
+    # Check that a Polish notification was created
+    pl_notif = Notification.objects.filter(recipient=pl_client, type="confirmed").first()
+    assert pl_notif is not None, "Expected a confirmed notification for Polish client"
+    # Polish translation uses "potwierdzona" (lowercase) in the middle of the sentence
+    assert "potwierdzona" in pl_notif.message.lower(), f"Expected Polish 'potwierdzona' in notification but got: {pl_notif.message}"
+
+
+@pytest.mark.django_db
+def test_sms_confirmation_sent_to_polish_client(django_db_blocker):
+    """SMS confirmation is sent with Polish labels for Polish clients."""
+    from unittest.mock import patch
+    from hotel_ai.bookings.sms import send_sms_confirmation
+    from hotel_ai.bookings.models import Client, Booking, Room, RoomType
+
+    pl_client = Client.objects.create(first_name="Jan", last_name="Kowalski", email="jan@test.com", language="pl")
+    pl_rt = RoomType.objects.create(name="PolishRoom", base_price_per_night=Decimal("300.00"), capacity=2)
+    pl_room = Room.objects.create(room_number="201", room_type=pl_rt, floor=1)
+    booking = Booking.objects.create(room=pl_room, client=pl_client, check_in=_dt.date(2026, 12, 1), check_out=_dt.date(2026, 12, 3), status="confirmed", total_price=Decimal("600.00"), rate_plan=None)
+
+    with patch("hotel_ai.bookings.sms._send_message") as mock_send:
+        send_sms_confirmation(booking)
+        mock_send.assert_called_once()
+        # Check the call args - _send_message(first_arg, body_arg)
+        call_args = mock_send.call_args
+        body = call_args[0][1]  # second positional arg is body
+        # Polish labels
+        assert "Pokój:" in body, f"Expected 'Pokój:' in SMS body but got: {body}"
+        assert "Noce:" in body, f"Expected 'Noce:' in SMS body but got: {body}"
+        assert "Razem:" in body, f"Expected 'Razem:' in SMS body but got: {body}"
+
+
+# ---------------------------------------------------------------------------
 # Task #32: Split stay / partial booking tests
 # ---------------------------------------------------------------------------
 
