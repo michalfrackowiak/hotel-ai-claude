@@ -44,6 +44,9 @@ from .views import (
     DigitalKeyDetailView,
     SurchargeEstimateView,
     SurchargeApplyView,
+    SplitStayCreateView,
+    SplitStayDetailView,
+    SplitStayListView,
 )
 
 app_name = "bookings"
@@ -90,4 +93,7 @@ urlpatterns = [
     path("bookings/<int:pk>/key/", DigitalKeyCreateView.as_view(), name="digital-key-create"),
     path("surcharges/estimate/", SurchargeEstimateView.as_view(), name="surcharges-estimate"),
     path("bookings/<int:pk>/surcharges/", SurchargeApplyView.as_view(), name="surcharges-apply"),
+    path("split-stays/", SplitStayCreateView.as_view(), name="split-stays-create"),
+    path("split-stays/list/", SplitStayListView.as_view(), name="split-stays-list"),
+    path("split-stays/<int:pk>/", SplitStayDetailView.as_view(), name="split-stay-detail"),
 ]

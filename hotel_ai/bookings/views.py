@@ -30,6 +30,7 @@ from hotel_ai.bookings.services import (
     check_out_booking,
     create_booking,
     create_group_booking,
+    create_split_stay,
     estimate_arrival_update,
     estimate_cancellation_refund,
     effective_price,
@@ -54,7 +55,7 @@ from hotel_ai.bookings.services import (
 )
 from hotel_ai.bookings.invoices import generate_invoice_pdf
 
-from .models import Booking, BookingLog, BookingStatus, Client, DigitalKey, EarlyLateSurcharge, GroupBooking, LoyaltyPoint, Notification, PromoCode, RatePlan, Room, RoomType, WaitlistEntry
+from .models import Booking, BookingLog, BookingStatus, Client, DigitalKey, EarlyLateSurcharge, GroupBooking, LoyaltyPoint, Notification, PromoCode, RatePlan, Room, RoomType, SplitStay, WaitlistEntry
 from .serializers import (
     AvailabilityRequestSerializer,
     AvailabilityResponseSerializer,
@@ -82,6 +83,8 @@ from .serializers import (
     SurchargeRuleSerializer,
     SurchargeEstimateSerializer,
     BookingEarlyLateSerializer,
+    SplitStaySerializer,
+    SplitStayCreateSerializer,
 )
 
 
@@ -1330,3 +1333,82 @@ class SurchargeApplyView(APIView):
             "early_check_in": str(updated_booking.early_check_in) if updated_booking.early_check_in else None,
             "late_check_out": str(updated_booking.late_check_out) if updated_booking.late_check_out else None,
         })
+
+
+class SplitStayCreateView(APIView):
+    """POST /api/split-stays/ — create a partial stay across multiple rooms/dates."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = SplitStayCreateSerializer(data=request.data)
+        if not serializer.is_valid():
+            return JsonResponse(serializer.errors, status=400)
+
+        data = serializer.validated_data
+        try:
+            client = Client.objects.get(pk=data["client_id"])
+        except (Client.DoesNotExist, ValueError):
+            return JsonResponse({"detail": "Client not found"}, status=404)
+
+        room_ids = [s["room_id"] for s in data["segments"]]
+        rooms = {r.id: r for r in Room.objects.filter(id__in=room_ids).select_related("room_type")}
+        if len(rooms) != len(room_ids):
+            return JsonResponse({"detail": "One or more room IDs are invalid."}, status=404)
+
+        segments = []
+        for seg in data["segments"]:
+            room = rooms[seg["room_id"]]
+            segments.append({
+                "room": room,
+                "check_in": seg["check_in"],
+                "check_out": seg["check_out"],
+                "guests": seg.get("guests", 1),
+            })
+
+        try:
+            stay, bookings = create_split_stay(
+                client=client,
+                name=data["name"],
+                segments=segments,
+                notes=data.get("notes", ""),
+            )
+        except ValueError as exc:
+            return JsonResponse({"detail": str(exc)}, status=400)
+
+        return JsonResponse({
+            "split_stay": SplitStaySerializer(stay).data,
+            "bookings": [BookingSerializer(b).data for b in bookings],
+            "message": f"Split stay '{stay.name}' created with {len(bookings)} segments.",
+        }, status=201)
+
+
+class SplitStayDetailView(APIView):
+    """GET /api/split-stays/<pk>/ — retrieve a split stay and its segments."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request, pk):
+        try:
+            stay = SplitStay.objects.select_related("client").prefetch_related("segments__room__room_type").get(pk=pk)
+        except SplitStay.DoesNotExist:
+            return JsonResponse({"detail": "Split stay not found"}, status=404)
+        return JsonResponse(SplitStaySerializer(stay).data)
+
+
+class SplitStayListView(APIView):
+    """GET /api/split-stays/?client=<id> — list split stays for a client."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        client_id = request.GET.get("client")
+        if not client_id:
+            return JsonResponse({"detail": "client parameter required"}, status=400)
+        try:
+            client = Client.objects.get(pk=client_id)
+        except (Client.DoesNotExist, ValueError):
+            return JsonResponse({"detail": "Client not found"}, status=404)
+
+        stays = SplitStay.objects.filter(client=client).prefetch_related("segments__room__room_type").order_by("-created_at")
+        return JsonResponse([SplitStaySerializer(s).data for s in stays], safe=False)

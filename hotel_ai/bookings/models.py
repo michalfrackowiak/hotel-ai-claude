@@ -253,6 +253,14 @@ class Booking(models.Model):
         related_name="bookings",
         help_text="Parent group booking if part of one.",
     )
+    split_stay = models.ForeignKey(
+        "SplitStay",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="segments",
+        help_text="Parent split stay this booking belongs to.",
+    )
     early_check_in = models.TimeField(
         null=True,
         blank=True,
@@ -589,6 +597,40 @@ class DigitalKey(models.Model):
         self.status = DigitalKey.Status.INVALIDATED
         self.invalidated_at = timezone.now()
         self.save(update_fields=["status", "invalidated_at"])
+
+
+class SplitStay(models.Model):
+    """A partial stay where the guest occupies different rooms over successive date ranges."""
+
+    client = models.ForeignKey(
+        Client, on_delete=models.CASCADE, related_name="split_stays"
+    )
+    name = models.CharField(max_length=128, help_text="Human-readable stay name.")
+    total_nights = models.PositiveIntegerField(default=0, editable=False)
+    total_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    currency = models.CharField(max_length=3, default="PLN")
+    notes = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Split #{self.id}: {self.name} ({self.total_nights} nights)"
+
+    def update_totals(self):
+        """Recalculate total_nights and total_price from associated bookings."""
+        bookings = Booking.objects.filter(split_stay=self)
+        total_nights = 0
+        total_price = Decimal("0.00")
+        for b in bookings:
+            delta = b.check_out - b.check_in
+            total_nights += delta.days
+            total_price += b.total_price
+        self.total_nights = max(total_nights, 0)
+        self.total_price = max(total_price, Decimal("0.00"))
+        self.save(update_fields=["total_nights", "total_price"])
 
 
 class EarlyLateSurcharge(models.Model):

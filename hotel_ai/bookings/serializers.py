@@ -2,7 +2,7 @@
 
 from rest_framework import serializers
 
-from .models import Booking, BookingLog, BookingStatus, Client, DigitalKey, EarlyLateSurcharge, GroupBooking, LoyaltyPoint, Notification, PricingRule, Room, RoomType, PromoCode, RatePlan, WaitlistEntry
+from .models import Booking, BookingLog, BookingStatus, Client, DigitalKey, EarlyLateSurcharge, GroupBooking, LoyaltyPoint, Notification, PricingRule, Room, RoomType, PromoCode, RatePlan, SplitStay, WaitlistEntry
 from .services import (
     calculate_total,
     effective_price,
@@ -425,6 +425,70 @@ class BookingEarlyLateSerializer(serializers.Serializer):
         return attrs
 
 
+class SegmentBookingDetailSerializer(serializers.ModelSerializer):
+    room_number = serializers.CharField(source="room.room_number", read_only=True)
+    room_type_name = serializers.CharField(source="room.room_type.name", read_only=True)
+
+    class Meta:
+        model = Booking
+        fields = ("id", "room", "room_number", "room_type_name", "check_in", "check_out", "nights", "total_price", "currency", "status")
+        read_only_fields = fields
+
+
+class SplitStaySerializer(serializers.ModelSerializer):
+    client_name = serializers.CharField(source="client.full_name", read_only=True)
+    segments = SegmentBookingDetailSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = SplitStay
+        fields = (
+            "id",
+            "client",
+            "client_name",
+            "name",
+            "total_nights",
+            "total_price",
+            "currency",
+            "notes",
+            "segments",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "total_nights", "total_price", "created_at", "updated_at")
+
+
+class SplitStayCreateSegmentSerializer(serializers.Serializer):
+    room_id = serializers.IntegerField()
+    check_in = serializers.DateField()
+    check_out = serializers.DateField()
+    guests = serializers.IntegerField(min_value=1, default=1)
+
+    def validate(self, attrs):
+        if attrs["check_out"] <= attrs["check_in"]:
+            raise serializers.ValidationError("check_out must be after check_in.")
+        return attrs
+
+
+class SplitStayCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=128)
+    client_id = serializers.IntegerField()
+    segments = SplitStayCreateSegmentSerializer(many=True)
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate_segments(self, value):
+        if not value:
+            raise serializers.ValidationError("At least one segment is required.")
+        sorted_segs = sorted(value, key=lambda s: s["check_in"])
+        prev_co = None
+        for seg in sorted_segs:
+            if prev_co is not None and seg["check_in"] < prev_co:
+                raise serializers.ValidationError(
+                    "Segment dates overlap with a previous segment."
+                )
+            prev_co = seg["check_out"]
+        return value
+
+
 __all__ = [
     "RoomTypeSerializer",
     "RoomSerializer",
@@ -453,4 +517,6 @@ __all__ = [
     "SurchargeRuleSerializer",
     "SurchargeEstimateSerializer",
     "BookingEarlyLateSerializer",
+    "SplitStaySerializer",
+    "SplitStayCreateSerializer",
 ]

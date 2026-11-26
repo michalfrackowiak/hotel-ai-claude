@@ -26,6 +26,7 @@ from hotel_ai.bookings.models import (
     RatePlan,
     Room,
     RoomType,
+    SplitStay,
 )
 from hotel_ai.bookings.services import (
     availability_summary,
@@ -50,6 +51,7 @@ from hotel_ai.bookings.services import (
     invalidate_digital_key,
     get_or_create_digital_key,
     calculate_early_late_surcharge,
+    create_split_stay,
     estimate_surcharges,
     apply_early_late_times,
 )
@@ -621,3 +623,136 @@ def test_service_creates_log_on_apply(client, double):
     assert BookingLog.objects.filter(
         booking=booking, action="surcharges_applied"
     ).exists()
+
+
+# ---------------------------------------------------------------------------
+# Task #32: Split stay / partial booking tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def two_rooms(db):
+    """Return a single and a double room (different types)."""
+    rt1 = RoomType.objects.create(name="Single", base_price_per_night=Decimal("150.00"), capacity=1)
+    r1 = Room.objects.create(room_number="101", room_type=rt1, floor=1)
+    rt2 = RoomType.objects.create(name="Double", base_price_per_night=Decimal("250.00"), capacity=2)
+    r2 = Room.objects.create(room_number="201", room_type=rt2, floor=2)
+    return r1, r2
+
+
+@pytest.mark.django_db
+def test_create_split_stay_two_segments(client, two_rooms):
+    """A valid split stay creates two bookings under one SplitStay."""
+    from hotel_ai.bookings.serializers import SplitStayCreateSerializer
+    r1, r2 = two_rooms
+    customer = Client.objects.create(first_name="Split", last_name="Guest", email="split@test.com")
+    payload = {
+        "name": "Weekend + Conference",
+        "client_id": customer.id,
+        "segments": [
+            {"room_id": r1.id, "check_in": "2026-12-01", "check_out": "2026-12-03"},
+            {"room_id": r2.id, "check_in": "2026-12-03", "check_out": "2026-12-05"},
+        ],
+    }
+    response = client.post("/api/split-stays/", json.dumps(payload), content_type="application/json")
+    assert response.status_code == 201, response.content.decode()
+    data = json.loads(response.content)
+    assert data["split_stay"]["client"] == customer.id
+    assert data["split_stay"]["total_nights"] == 4
+    assert len(data["bookings"]) == 2
+    bookings_ids = {b["id"] for b in data["bookings"]}
+    assert SplitStay.objects.filter(id=data["split_stay"]["id"], client=customer).exists()
+    assert Booking.objects.filter(split_stay_id=data["split_stay"]["id"]).count() == 2
+
+
+@pytest.mark.django_db
+def test_create_split_stay_overlapping_segments_rejected(client, double, client_fixture):
+    """Overlapping segments raise a validation error (400)."""
+    _, room = double
+    payload = {
+        "name": "Bad overlap",
+        "client_id": client_fixture.id,
+        "segments": [
+            {"room_id": room.id, "check_in": "2026-12-01", "check_out": "2026-12-03"},
+            {"room_id": room.id, "check_in": "2026-12-02", "check_out": "2026-12-04"},
+        ],
+    }
+    response = client.post("/api/split-stays/", json.dumps(payload), content_type="application/json")
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_split_stay_detail_api(client, two_rooms, client_fixture):
+    """GET /api/split-stays/<pk>/ returns full detail including segments."""
+    r1, r2 = two_rooms
+    stay, bookings = create_split_stay(
+        client=client_fixture,
+        name="Test Split",
+        segments=[
+            {"room": r1, "check_in": _dt.date(2026, 12, 1), "check_out": _dt.date(2026, 12, 3)},
+            {"room": r2, "check_in": _dt.date(2026, 12, 3), "check_out": _dt.date(2026, 12, 5)},
+        ],
+    )
+    response = client.get(f"/api/split-stays/{stay.id}/")
+    assert response.status_code == 200
+    data = json.loads(response.content)
+    assert data["id"] == stay.id
+    assert data["total_nights"] == 4
+    assert len(data["segments"]) == 2
+
+
+@pytest.mark.django_db
+def test_split_stay_list_by_client(client, two_rooms, client_fixture):
+    """GET /api/split-stays/list/?client=<id> returns only this client's stays."""
+    r1, r2 = two_rooms
+    stay, _ = create_split_stay(
+        client=client_fixture,
+        name="My Split",
+        segments=[
+            {"room": r1, "check_in": _dt.date(2026, 12, 1), "check_out": _dt.date(2026, 12, 2)},
+            {"room": r2, "check_in": _dt.date(2026, 12, 2), "check_out": _dt.date(2026, 12, 3)},
+        ],
+    )
+    other = Client.objects.create(first_name="Other", last_name="Guest", email="other@test.com")
+    another_rt = RoomType.objects.create(name="Suite", base_price_per_night=Decimal("500.00"), capacity=2)
+    another_room = Room.objects.create(room_number="301", room_type=another_rt, floor=3)
+    create_split_stay(
+        client=other,
+        name="Their Split",
+        segments=[{"room": another_room, "check_in": _dt.date(2026, 12, 1), "check_out": _dt.date(2026, 12, 2)}],
+    )
+    response = client.get(f"/api/split-stays/list/?client={client_fixture.id}")
+    assert response.status_code == 200
+    data = json.loads(response.content)
+    assert len(data) == 1
+    assert data[0]["id"] == stay.id
+
+
+@pytest.mark.django_db
+def test_service_rejects_reverse_ordered_segments(client, two_rooms):
+    """Segments given out of chronological order are auto-sorted but non-overlapping check still works."""
+    r1, r2 = two_rooms
+    with pytest.raises(ValueError, match="overlap"):
+        create_split_stay(
+            client=Client.objects.first() or Client.objects.create(first_name="X", last_name="Y", email="x@y.com"),
+            name="Overlap",
+            segments=[
+                {"room": r1, "check_in": _dt.date(2026, 12, 2), "check_out": _dt.date(2026, 12, 4)},
+                {"room": r2, "check_in": _dt.date(2026, 12, 1), "check_out": _dt.date(2026, 12, 3)},
+            ],
+        )
+
+
+@pytest.mark.django_db
+def test_service_single_segment_works(client, double):
+    """A split stay with a single segment is valid and just creates one booking."""
+    _, room = double
+    customer = Client.objects.create(first_name="Solo", last_name="Traveler", email="solo@test.com")
+    stay, bookings = create_split_stay(
+        client=customer,
+        name="Just One",
+        segments=[{"room": room, "check_in": _dt.date(2026, 12, 1), "check_out": _dt.date(2026, 12, 3)}],
+    )
+    assert stay.total_nights == 2
+    assert len(bookings) == 1
+    assert bookings[0].split_stay == stay

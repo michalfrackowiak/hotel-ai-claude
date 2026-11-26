@@ -32,6 +32,7 @@ from .models import (
     RatePlan,
     Room,
     RoomType,
+    SplitStay,
     WaitlistEntry,
 )
 
@@ -788,6 +789,91 @@ def estimate_surcharges(
         if applied:
             details.append({"type": rule.surcharge_type, "amount": str(rule.amount), "currency": rule.currency, "description": desc})
     return details
+
+
+def create_split_stay(
+    *,
+    client: Client,
+    name: str,
+    segments: list,
+    notes: str = "",
+) -> tuple[SplitStay, list]:
+    """Create a split stay (partial stay across multiple rooms and dates).
+
+    Each segment is a dict with keys ``room`` or ``room_id``, ``check_in``
+    and ``check_out``. The ``room`` key takes precedence; if only ``room_id``
+    is provided the room is resolved from the database. Segments must not
+    overlap each other and all nights must be covered exactly once (consecutive
+    dates permitted but gaps are allowed).
+
+    Returns ``(split_stay, created_bookings)``.
+    Raises ValueError if any segment overlaps another or a room is unavailable.
+    """
+    if not segments:
+        raise ValueError("At least one segment is required.")
+
+    # Resolve room_id -> room instance if needed
+    for seg in segments:
+        if "room" not in seg and "room_id" in seg:
+            seg["room"] = Room.objects.get(pk=seg["room_id"])
+
+    # Sort segments by check_in for deterministic processing
+    sorted_segs = sorted(segments, key=lambda s: (s["check_in"], s["check_out"]))
+
+    prev_check_out = None
+    for idx, seg in enumerate(sorted_segs):
+        ci = seg["check_in"]
+        co = seg["check_out"]
+        room = seg["room"]
+        if co <= ci:
+            raise ValueError(f"Segment {idx}: check_out must be after check_in.")
+        if prev_check_out is not None and ci < prev_check_out:
+            raise ValueError(
+                f"Segment {idx} ({ci}) starts before the previous segment ends "
+                f"(check_out={prev_check_out}). Segments must not overlap."
+            )
+        if overlapping_bookings(room, ci, co).exists():
+            raise ValueError(
+                f"Room {room.room_number} is not available for {ci} → {co}."
+            )
+        prev_check_out = co
+
+    stay = SplitStay.objects.create(
+        client=client,
+        name=name,
+        currency="PLN",
+        notes=notes,
+    )
+
+    created = []
+    total_price = Decimal("0.00")
+    with transaction.atomic():
+        for seg in sorted_segs:
+            rule = resolve_pricing_rule(seg["room"].room_type, seg["check_in"])
+            price = calculate_total(seg["room"].room_type, seg["check_in"], seg["check_out"])
+            b = Booking.objects.create(
+                room=seg["room"],
+                client=client,
+                pricing_rule=rule,
+                check_in=seg["check_in"],
+                check_out=seg["check_out"],
+                guests=seg.get("guests", 1),
+                status=BookingStatus.CONFIRMED,
+                total_price=price,
+                currency="PLN",
+                source="chat",
+                notes=notes,
+                split_stay=stay,
+            )
+            BookingLog.objects.create(
+                booking=b,
+                action="created",
+                notes=f"Part of split stay '{name}'",
+            )
+            total_price += price
+            created.append(b)
+    stay.update_totals()
+    return stay, created
 
 
 def apply_early_late_times(
