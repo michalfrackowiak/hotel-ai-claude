@@ -1,0 +1,6 @@
+{% load i18n %}
+{% blocktrans with check_in=check_in %}
+Reminder: your stay starts tomorrow.
+
+Check-in date: {{ check_in|date:"l, F j, Y" }}
+{% endblocktrans %}

@@ -121,3 +121,12 @@ msgstr "Twoja prośba o zapis na listę oczekujących na %(room_type)s pokój (%
 
 msgid "All rights reserved."
 msgstr "Wszelkie prawa zastrzeżone."
+
+msgid "Split Stay Created"
+msgstr "Utworzono split stay"
+
+msgid "Split Stay Segment Added"
+msgstr "Dodano segment split stay"
+
+msgid "Group Split Notification"
+msgstr "Powiadomienie o podziale grupy"

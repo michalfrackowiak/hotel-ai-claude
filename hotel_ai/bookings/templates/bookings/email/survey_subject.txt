@@ -1,1 +1,2 @@
-How was your stay at Grand Hotel AI?
+{% load i18n %}
+{% trans "How was your stay at Grand Hotel AI?" %}

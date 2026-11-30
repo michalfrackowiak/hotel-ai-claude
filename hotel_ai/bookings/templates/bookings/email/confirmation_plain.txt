@@ -1,3 +1,5 @@
+{% load i18n %}
+{% blocktrans %}
 Dear {{ client.first_name }},
 
 Your reservation has been confirmed.
@@ -10,3 +12,4 @@ Guests: {{ guests }}
 Total: {{ total_price }} {{ currency }}
 
 We look forward to welcoming you!
+{% endblocktrans %}

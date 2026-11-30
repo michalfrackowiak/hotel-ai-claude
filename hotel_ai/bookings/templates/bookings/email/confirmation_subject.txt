@@ -1,1 +1,2 @@
-Booking confirmed, {{ client.first_name }}!
+{% load i18n %}
+{% trans "Your Booking is Confirmed!" %}

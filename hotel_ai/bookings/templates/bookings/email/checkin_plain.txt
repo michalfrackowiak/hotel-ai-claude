@@ -1,3 +1,5 @@
+{% load i18n %}
+{% blocktrans with client.first_name=client.first_name room=room room_type=room.room_type.name check_out=check_out %}
 Welcome! Check-in instructions inside
 
 Dear {{ client.first_name }},
@@ -9,9 +11,9 @@ Room type: {{ room.room_type.name }}
 Check-out: {{ check_out|date:"F j, Y" }}
 
 ---
-
 Wi-Fi: {{ wifi_ssid }} / {{ wifi_password }}
 
 Breakfast: 7:00 AM - 10:00 AM
 Front desk: 24/7
 Housekeeping: 10:00 AM - 2:00 PM
+{% endblocktrans %}

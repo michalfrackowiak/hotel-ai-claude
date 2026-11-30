@@ -1,1 +1,2 @@
-Reminder: your stay starts tomorrow!
+{% load i18n %}
+{% trans "Reminder: your stay starts tomorrow!" %}

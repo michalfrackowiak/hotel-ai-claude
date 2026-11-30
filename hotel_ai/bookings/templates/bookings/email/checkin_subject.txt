@@ -1,1 +1,2 @@
-Check-in complete — {{ room.room_number }} is ready!
+{% load i18n %}
+{% trans "Check-in complete — {{ room.room_number }} is ready!" %}

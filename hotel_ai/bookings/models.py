@@ -337,6 +337,9 @@ class Notification(models.Model):
         CHECKED_IN = "checked_in", "You Have Checked In"
         CANCELLED = "cancelled", "Booking Cancelled"
         MODIFIED = "modified", "Booking Modified"
+        SPLIT_STAY_CREATED = "split_stay_created", "Split Stay Created"
+        SPLIT_STAY_SEGMENT_ADDED = "split_stay_segment_added", "Split Stay Segment Added"
+        GROUP_SPLIT_NOTIFICATION = "group_split", "Group Split Notification"
 
     type = models.CharField(max_length=32, choices=Type.choices)
     recipient = models.ForeignKey(
@@ -412,6 +415,14 @@ class GroupBooking(models.Model):
     total_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     currency = models.CharField(max_length=3, default="PLN")
     notes = models.TextField(blank=True, default="")
+    split_stay = models.ForeignKey(
+        "SplitStay",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="group_bookings",
+        help_text="Partial stay spanning date ranges within this group, if any.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -422,9 +433,25 @@ class GroupBooking(models.Model):
         return f"Group #{self.id}: {self.name} ({self.total_rooms} rooms)"
 
     def update_totals(self):
-        """Recalculate total_rooms and total_price from associated bookings."""
-        self.total_rooms = self.bookings.count()
-        self.total_price = sum(b.total_price for b in self.bookings.all())
+        """Recalculate total_rooms and total_price from associated bookings and SplitStay segments."""
+        # Regular bookings in this group (excluding those belonging to split_stay)
+        regular_bookings = self.bookings.filter(split_stay__isnull=True)
+        # Bookings that are segments of a SplitStay linked to this group
+        split_bookings = self.bookings.filter(split_stay__isnull=False)
+        # Gather all segment bookings from the linked SplitStay (if any)
+        linked_split_stay_bookings = Booking.objects.filter(
+            split_stay__group_bookings=self.pk, split_stay__isnull=False
+        )
+        all_bookings = list(regular_bookings) + list(split_bookings) + list(linked_split_stay_bookings)
+        # Deduplicate by booking id to avoid double-counting
+        seen = set()
+        unique_bookings = []
+        for b in all_bookings:
+            if b.id not in seen:
+                seen.add(b.id)
+                unique_bookings.append(b)
+        self.total_rooms = len(unique_bookings)
+        self.total_price = sum(b.total_price for b in unique_bookings)
         self.save(update_fields=["total_rooms", "total_price"])
 
 
