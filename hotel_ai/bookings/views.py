@@ -767,6 +767,9 @@ class BookingModifyView(APIView):
         serializer = BookingModifySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        # Store the original promo code before modification
+        original_promo_code = booking.promo_code
+
         try:
             booking, price_change = modify_booking_dates(
                 booking=booking,
@@ -776,6 +779,15 @@ class BookingModifyView(APIView):
             )
         except ValueError as exc:
             return JsonResponse({"detail": str(exc)}, status=400)
+
+        # Re-apply the original promo code if one existed, or apply the new one
+        if original_promo_code or serializer.validated_data.get("promo_code"):
+            new_promo_code = serializer.validated_data.get("promo_code") or original_promo_code
+            from hotel_ai.bookings.services import apply_promo_code as _apply_promo_code
+            try:
+                booking = _apply_promo_code(booking, new_promo_code)
+            except ValueError as exc:
+                return JsonResponse({"detail": str(exc)}, status=400)
 
         return JsonResponse({
             "booking": BookingSerializer(booking).data,

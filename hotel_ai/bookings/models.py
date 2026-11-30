@@ -271,6 +271,12 @@ class Booking(models.Model):
         blank=True,
         help_text="Requested late check-out time; may incur surcharge.",
     )
+    promo_code = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        help_text="Promo code applied to this booking (for display and re-application).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

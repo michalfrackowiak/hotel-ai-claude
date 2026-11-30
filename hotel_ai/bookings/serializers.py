@@ -243,6 +243,7 @@ class BookingModifySerializer(serializers.Serializer):
     check_in = serializers.DateField()
     check_out = serializers.DateField()
     guests = serializers.IntegerField(min_value=1, required=False, default=None)
+    promo_code = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate(self, attrs):
         if attrs["check_out"] <= attrs["check_in"]:
