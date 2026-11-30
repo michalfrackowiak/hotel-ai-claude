@@ -104,7 +104,7 @@ def test_create_booking(client, single):
         "room_number": room.room_number,
         "check_in": "2026-07-01",
         "check_out": "2026-07-03",
-        "guests": 2,
+        "guests": 1,
         "first_name": "Test",
         "last_name": "Guest",
         "email": "test@example.com",

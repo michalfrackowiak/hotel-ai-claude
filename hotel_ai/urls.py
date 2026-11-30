@@ -9,9 +9,26 @@ from django.urls import include, path
 from hotel_ai.bookings.models import Booking, BookingLog, RoomType, Room
 from hotel_ai.bookings.views import booking_confirm, booking_form
 
-
 def health(request):
-    return JsonResponse({"status": "ok", "service": "hotel-ai-claude"})
+    """Health check endpoint for Kubernetes probes.
+
+    Returns 200 OK with {"status": "ok"} when the app is healthy.
+    Can optionally check database connectivity.
+    Always unauthenticated and efficient for Kubernetes probes.
+    """
+    db_status = "ok"
+    try:
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:
+        db_status = "unavailable"
+
+    return JsonResponse({
+        "status": "ok" if db_status == "ok" else "degraded",
+        "service": "hotel-ai-claude",
+        "database": db_status,
+    })
 
 
 def home(request):
