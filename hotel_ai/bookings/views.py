@@ -411,6 +411,96 @@ class BookingNoShowView(APIView):
         })
 
 
+class FlashReportView(APIView):
+    """GET /api/reports/flash/ — daily flash report.
+
+    Query params:
+        date (optional): YYYY-MM-DD; defaults to today.
+    Returns a JSON report with arrivals, departures, in-house count,
+    total revenue, and room-type breakdown.
+    """
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        date_str = request.GET.get("date", _dt.date.today().isoformat())
+        try:
+            date = _dt.date.fromisoformat(date_str)
+        except ValueError:
+            return JsonResponse({"detail": "Invalid date format, use YYYY-MM-DD"}, status=400)
+
+        # Rooms
+        total_rooms = Room.objects.filter(is_active=True).count()
+
+        # In-house: active confirmed + checked-in bookings overlapping the date
+        in_house_qs = Booking.objects.filter(
+            check_in__lte=date,
+            check_out__gt=date,
+        ).exclude(
+            status__in=[BookingStatus.CANCELLED, BookingStatus.NO_SHOW]
+        ).select_related("room", "room__room_type", "client")
+
+        in_house_count = in_house_qs.count()
+
+        # Arrivals (check-in today)
+        arrivals = in_house_qs.filter(check_in=date).order_by("-created_at")[:20]
+        arrivals_data = [
+            {
+                "room_number": a.room.room_number,
+                "room_type": a.room.room_type.name,
+                "check_in": a.check_in.isoformat(),
+                "guest": a.client.full_name if a.client else "",
+            }
+            for a in arrivals
+        ]
+
+        # Departures (check-out today)
+        departures = in_house_qs.filter(check_out=date).order_by("-created_at")[:20]
+        departures_data = [
+            {
+                "room_number": d.room.room_number,
+                "room_type": d.room.room_type.name,
+                "check_out": d.check_out.isoformat(),
+                "guest": d.client.full_name if d.client else "",
+            }
+            for d in departures
+        ]
+
+        # Total revenue (from confirmed bookings overlapping the date)
+        total_revenue = sum(b.total_price for b in in_house_qs if b.status == BookingStatus.CONFIRMED)
+
+        # Room type breakdown
+        room_types = list(RoomType.objects.all())
+        room_stats = []
+        for rt in room_types:
+            rooms = Room.objects.filter(room_type=rt, is_active=True).order_by("room_number")
+            total = rooms.count()
+            occupied = in_house_qs.filter(
+                room__in=rooms,
+                status=BookingStatus.CONFIRMED,
+            ).distinct().count()
+            available = total - occupied
+            sample_price = str(rooms[0].room_type.base_price_per_night) if rooms else "0.00"
+            occupancy_pct = int((occupied / total * 100) if total > 0 else 0)
+            room_stats.append({
+                "name": rt.name,
+                "total": total,
+                "available": available,
+                "occupied": occupied,
+                "occupancy_pct": occupancy_pct,
+                "price": sample_price,
+            })
+
+        return JsonResponse({
+            "date": date_str,
+            "arrivals": arrivals_data,
+            "departures": departures_data,
+            "in_house_count": in_house_count,
+            "total_revenue": str(total_revenue),
+            "room_types": room_stats,
+        })
+
+
 def booking_admin(request):
     """Admin booking management page with filtering."""
 

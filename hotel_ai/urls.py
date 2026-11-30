@@ -7,7 +7,11 @@ from django.shortcuts import render
 from django.urls import include, path
 
 from hotel_ai.bookings.models import Booking, BookingLog, RoomType, Room
-from hotel_ai.bookings.views import booking_confirm, booking_form
+from hotel_ai.bookings.views import (
+    booking_confirm,
+    booking_form,
+    FlashReportView,
+)
 
 def health(request):
     """Health check endpoint for Kubernetes probes.
@@ -164,6 +168,7 @@ def dashboard(request):
 
 urlpatterns = [
     path("health/", health, name="health"),
+    path("reports/flash/", FlashReportView.as_view(), name="flash-report"),
     # allauth is mounted at the project root (no namespace) because its
     # own templates call reverse("account_login") without a namespace.
     # It must come BEFORE the catch-all home view so /login/, /signup/

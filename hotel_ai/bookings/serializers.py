@@ -270,6 +270,25 @@ class PreArrivalSerializer(serializers.Serializer):
     """Validate pre-arrival form submission data."""
 
     estimated_arrival = serializers.TimeField(required=False, allow_null=True)
+
+
+class FlashReportSerializer(serializers.Serializer):
+    """Serializer for the daily flash report endpoint."""
+
+    date = serializers.DateField()
+
+    def validate_date(self, value):
+        # Ensure the date is not in the far past (optional guard)
+        return value
+
+
+class FlashRoomTypeSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    total = serializers.IntegerField()
+    available = serializers.IntegerField()
+    occupied = serializers.IntegerField()
+    occupancy_pct = serializers.IntegerField()
+    price = serializers.CharField()
     special_requests = serializers.CharField(
         required=False, allow_blank=True, default=""
     )
