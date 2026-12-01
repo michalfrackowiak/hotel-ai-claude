@@ -54,6 +54,31 @@ class BaseAIProvider(ABC):
         yield self.chat(messages, **kwargs)
 
     # ------------------------------------------------------------------
+    # chat with functions / native tool calling
+    # ------------------------------------------------------------------
+    def chat_with_functions(
+        self,
+        messages: list[dict],
+        functions: Sequence[dict],
+        **kwargs: Any,
+    ) -> str:
+        """Chat completion with native function-call support.
+
+        *OpenAI* passes ``functions`` + ``function_call`` (or auto) to
+        ``client.chat.completions.create``.
+        *Anthropic* passes ``tools`` + ``tool_choice`` (or auto) to
+        ``client.messages.create``.
+        *Ollama* falls back to plain ``chat`` (the base implementation).
+
+        Returns the assistant's reply string.  When the provider returns a
+        native function call, the call is embedded in the response string so
+        the agent can parse it — the existing ``_parse_action`` / action
+        dispatch logic continues to work unchanged.
+        """
+        # Default: fall back to plain chat
+        return self.chat(messages, **kwargs)
+
+    # ------------------------------------------------------------------
     # speech
     # ------------------------------------------------------------------
     def transcribe(self, audio_bytes: bytes, **kwargs: Any) -> str:
