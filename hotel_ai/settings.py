@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "hotel_ai.calendar_integration",
     "hotel_ai.voice.apps.VoiceConfig",
     "hotel_ai.chat",
+    "hotel_ai.payments",
     "hotel_ai.accounts",
     "allauth",
     "allauth.account",
@@ -68,6 +69,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    "hotel_ai.middleware.CorrIdMiddleware",
 ]
 
 ROOT_URLCONF = "hotel_ai.urls"
@@ -249,3 +251,46 @@ TWILIO_WHATSAPP_FROM = os.environ.get("TWILIO_WHATSAPP_FROM", "")
 # Loyalty Points
 LOYALTY_POINTS_PER_NIGHT = int(os.environ.get("LOYALTY_POINTS_PER_NIGHT", 50))
 LOYALTY_MAX_POINTS = int(os.environ.get("LOYALTY_MAX_POINTS", 1000))
+
+# ---------------------------------------------------------------------------
+# Structured JSON logging
+# ---------------------------------------------------------------------------
+import logging
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "%(levelname)s %(name)s %(correlation_id)s %(message)s",
+        },
+        "default": {
+            "format": "[%(asctime)s] %(levelname)s %(message)s",
+            "datefmt": "%Y-%m-%dT%H:%M:%S",
+        },
+    },
+    "filters": {
+        "require_debug_false": {
+            "()": "django.utils.log.RequireDebugFalse",
+        },
+    },
+    "handlers": {
+        "console": {
+            "level": "INFO",
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
+        },
+    },
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "hotel_ai": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}

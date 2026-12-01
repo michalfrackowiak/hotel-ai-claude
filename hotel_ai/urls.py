@@ -179,6 +179,7 @@ urlpatterns = [
     path("dashboard/", dashboard, name="dashboard"),
     path("admin/", admin.site.urls),
     path("api/", include("hotel_ai.bookings.urls")),
+    path("api/payments/", include("hotel_ai.payments.urls")),
     path("booking/", booking_form, name="booking-form"),
     path("booking/confirm", booking_confirm, name="booking-confirm"),
     path("api/ai/", include("hotel_ai.ai_providers.urls")),
