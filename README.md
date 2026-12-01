@@ -111,3 +111,27 @@ django-openline/           OpenLine integration package
 ## License
 
 Internal prototype; no license has been assigned.
+
+---
+
+## Documentation
+
+This project has several complementary documentation sources:
+
+- **[DOCUMENTATION.md](DOCUMENTATION.md)** — Detailed technical documentation covering architecture, domain models, REST API, AI provider system, voice/chat, calendar integration, email/templates, testing, deployment, and security considerations.
+- **[USER_GUIDE.md](USER_GUIDE.md)** — User guide for guests and staff, covering getting started, bookings, account management, AI receptionist, dashboard, voice calls, loyalty points, and support.
+- **[ROADMAP.md](ROADMAP.md)** — Roadmap with current state, completed items, and prioritized future work organized by feature area.
+- **[memory/MEMORY.md](memory/MEMORY.md)** — Auto-persistent memory across conversations, containing feedback notes and guidelines.
+
+---
+
+## Screenshots & Diagrams
+
+Visual assets (screenshots, diagrams, flowcharts) can be added to the `docs/` directory or referenced from here. Consider adding:
+
+- **Data flow diagram** — illustrating guest → AI agent → staff flow
+- **Booking lifecycle diagram** — state machine visualization
+- **Dashboard screenshot** — staff operations center UI
+- **Chat/voice interface screenshots** — guest-facing screens
+
+See `DOCUMENTATION.md` Appendix A for an existing data flow diagram, and Appendix B for the booking lifecycle state machine.
