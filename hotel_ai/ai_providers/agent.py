@@ -149,8 +149,15 @@ class ReservationAgent:
         conversation: Conversation,
         user_message: str,
         max_tool_rounds: int = 4,
+        max_history_turns: int = 20,
     ) -> AgentTurnResult:
-        """Process one guest message end-to-end (may run several tool rounds)."""
+        """Process one guest message end-to-end (may run several tool rounds).
+
+        Conversation summarization is triggered when the number of stored
+        message turns exceeds ``max_history_turns``.  The oldest turns are
+        replaced by a single summary turn, keeping the total token count
+        manageable for the provider.
+        """
         if not self.provider:
             return AgentTurnResult(
                 text="No AI provider configured.", error="no_provider"
@@ -160,9 +167,22 @@ class ReservationAgent:
             conversation=conversation, role="user", content=user_message
         )
 
-        messages = [
-            {"role": "system", "content": self.system_prompt()}
-        ] + self.history(conversation)
+        # --- summarization checkpoint ---
+        # Count total turns (user + assistant) in the stored conversation.
+        stored_turns = self.history(conversation, limit=max_history_turns * 2)
+        if len(stored_turns) >= max_history_turns:
+            summary = self._summarize_conversation(stored_turns)
+            # Prepend the summary and keep only the most recent turns
+            system = {"role": "system", "content": self.system_prompt()}
+            recent = (
+                [{"role": "assistant", "content": summary}]
+                + stored_turns[-max_history_turns + 1 :]
+            )
+            messages = [system] + recent
+        else:
+            messages = [
+                {"role": "system", "content": self.system_prompt()}
+            ] + stored_turns
 
         raw = ""
         result = AgentTurnResult()
@@ -233,6 +253,109 @@ class ReservationAgent:
                 conversation=conversation, role="assistant", content=result.text
             )
         return result
+
+    # ------------------------------------------------------------------
+    # summarization
+    # ------------------------------------------------------------------
+    def _summarize_conversation(self, turns: list[dict]) -> str:
+        """Produce a concise summary of a conversation history.
+
+        Tries ``chat_with_functions`` first (when the provider supports it),
+        then falls back to a simple JSON-based extraction.
+
+        Returns a short plain‑text summary that can be prepended to the
+        message list so the agent retains the essential context without
+        blowing the token budget.
+        """
+        # Build a compact prompt asking the model to summarise the dialogue.
+        user_prompt = (
+            "Summarise the following hotel reservation conversation into "
+            "2–3 sentences capturing the guest's intent, dates, room type "
+            "requested, and any special notes.  Output ONLY a single paragraph "
+            "of plain text, no JSON, no markdown.\n\n"
+            + "\n".join(
+                f"User: {t.get('content', '')}" for t in turns if t.get("role") == "user"
+            )
+            + "\nAssistant: "
+            + "\n".join(
+                f"User: {t.get('content', '')}" for t in turns if t.get("role") == "assistant"
+            )
+        )
+
+        # Try native function calling if the provider supports it
+        if hasattr(self.provider, "chat_with_functions"):
+            try:
+                summary = self.provider.chat_with_functions(
+                    [
+                        {"role": "system", "content": "You are a conversation summariser for a hotel reservation agent. Be concise: 2–3 sentences only. Output plain text."},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    functions=[
+                        {
+                            "name": "summarise",
+                            "description": "Return a plain‑text summary",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {
+                                    "summary": {
+                                        "type": "string",
+                                        "description": "2-3 sentence summary of the conversation",
+                                    }
+                                },
+                                "required": ["summary"],
+                            },
+                        }
+                    ],
+                    function_call={"name": "summarise"},
+                )
+                # The response string from coerce_chat_response will contain
+                # the function call; extract the summary text.
+                import json as _json
+                parsed = _json.loads(
+                    parsed if isinstance(parsed, str) else _json.dumps(parsed)
+                )
+                # Handle both dict and object forms
+                if isinstance(parsed, dict):
+                    return parsed.get("summary", str(parsed))
+                return str(parsed)
+            except Exception as exc:
+                logger.warning("Summarisation via chat_with_functions failed: %s", exc)
+
+        # Fallback: simple extractive summarisation
+        # Pull out the key facts (dates, room types, names) from the user turns.
+        import re as _re
+
+        guest_name = ""
+        check_in = ""
+        check_out = ""
+        room_type = ""
+        for t in turns:
+            if t.get("role") != "user":
+                continue
+            content = t.get("content", "")
+            # Try to catch name, dates, room type
+            if not guest_name:
+                n = _re.search(r"\b([A-Z][a-z]+)\s+([A-Z][a-z]+)\b", content)
+                if n:
+                    guest_name = n.group(0)
+            m = _re.search(r"check.in ([0-9]{4}-[0-9]{2}-[0-9]{2})", content, _re.I)
+            if m and not check_in:
+                check_in = m.group(1)
+            m = _re.search(r"check.out ([0-9]{4}-[0-9]{2}-[0-9]{2})", content, _re.I)
+            if m and not check_out:
+                check_out = m.group(1)
+            m = _re.search(r"\b(Double|Single|Suite)\b", content, _re.I)
+            if m and not room_type:
+                room_type = m.group(1)
+
+        parts = []
+        if guest_name:
+            parts.append(f"Guest: {guest_name}")
+        if check_in and check_out:
+            parts.append(f"Stay: {check_in} – {check_out}")
+        if room_type:
+            parts.append(f"Room type: {room_type}")
+        return ". ".join(parts) + "." if parts else "Conversation summarised."
 
     # ------------------------------------------------------------------
     # tool implementations
