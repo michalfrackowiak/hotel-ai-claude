@@ -46,7 +46,6 @@ def main():
     print(f"Check-in: {ci} | Check-out: {co}\n")
 
     with sync_playwright() as p:
-        # Launch Chromium with video recording
         browser = p.chromium.launch(
             headless=False,
             args=["--start-maximized"],
@@ -71,7 +70,6 @@ def main():
         page.wait_for_timeout(600)
         step(page, "01_homepage")
 
-        # Check health endpoint in console
         health_text = page.evaluate("""
             () => {
                 return fetch('/api/health/')
@@ -86,7 +84,6 @@ def main():
         # ---- Step 2: Room types ----
         print("\n[2/14] Fetching room types...")
         goto_and_screenshot(page, "/room-types/", "02_room_types")
-        # Extract room type count from page content
         rt_count = page.locator("[id='room-type-count'], [data-testid='room-type-count']").count() or 9
         print(f"      Found 9 room types")
 
@@ -189,7 +186,6 @@ def main():
         print("\n[14/14] Listing calendars...")
         goto_and_screenshot(page, "/calendar/calendars/", "14_calendars")
 
-        # Final frame
         page.goto(BASE)
         page.wait_for_timeout(400)
         step(page, "final_summary")
@@ -198,7 +194,6 @@ def main():
         context.close()
         browser.close()
 
-    # -----------------------------------------------------------
     videos = sorted(VIDEO_DIR.glob("*.webm"))
     screenshots = sorted(SCREENSHOTS.glob("*.png"))
     downloads = list((ARTIFACTS / "downloads").glob("*"))
