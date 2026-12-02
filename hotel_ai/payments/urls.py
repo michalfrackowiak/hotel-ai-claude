@@ -13,12 +13,12 @@ from . import views
 urlpatterns = [
     path(
         "payments/intent/<int:booking_id>/",
-        views.PaymentIntentCreateView.as_view(),
+        views.payment_intent_create,
         name="payment_intent_create",
     ),
     path(
         "payments/status/<int:payment_id>/",
-        views.PaymentStatusView.as_view(),
+        views.payment_status,
         name="payment_status",
     ),
     path(

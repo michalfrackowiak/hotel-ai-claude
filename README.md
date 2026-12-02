@@ -1,137 +1,285 @@
-# Hotel AI
+# Hotel AI — AI Reception & Hotel Operations Platform
 
-Hotel AI is an alpha hotel-reception and operations application built with Django. Guests can interact with a reservation agent by text or browser voice, while staff manage rooms and reservations through an operations dashboard and REST API. The application supports English and Polish.
+**Hotel AI** is a full-stack hotel reception and operations application built with **Django**. Guests interact with a tool-using AI reservation agent through **text chat** or **browser voice**, while staff run the front desk from a real-time **operations dashboard** and a comprehensive **REST API**. The application is fully bilingual (**English / Polish**) and ships with a complete booking engine, payments (Stripe), guest accounts with Google sign-in, loyalty points, and production-style Docker deployment.
 
-## Capabilities
+> **Status:** Alpha / internal prototype. Core flows are live-tested; external integrations (Google Calendar, OpenLine, Twilio) are best-effort and opt-in.
 
-- **Reservations and inventory:** Room types and rooms, availability checks, date-based pricing rules, rate plans, promo codes, cancellation policies, and booking lifecycle actions (confirm, modify, cancel, check in, check out, and no-show).
-- **Front-desk tools:** Occupancy and room-grid dashboard, arrivals and departures, booking activity, group bookings, waitlist, and room administration.
-- **Guest accounts:** Registration and login, optional Google sign-in, a guest profile and booking portal, booking linking, notifications, and loyalty balances.
-- **AI receptionist:** A configurable tool-using agent for reservation conversations, backed by OpenAI, Anthropic, or Ollama providers. Provider and agent settings are stored in Django and can be configured per language.
-- **Voice and chat:** Browser interfaces for voice and text conversations, with configurable speech providers and streamed voice responses.
-- **Optional integrations:** Best-effort Google Calendar synchronization and OpenLine voice/webhook integration. Credentials and external services are configured separately.
+---
 
-## Technology
+## Table of Contents
 
-- Python 3.11 (the version used by the Docker image), Django 4.2, and Django REST Framework
-- SQLite by default; the Docker Compose configuration also defines PostgreSQL and Redis services
-- OpenAI, Anthropic, and Ollama provider clients
-- django-allauth for guest accounts and Google sign-in
-- pytest and pytest-django for tests
-- Docker, Gunicorn, and WhiteNoise for containerized serving
+1. [Features](#features)
+2. [Screenshots](#screenshots)
+3. [Technology Stack](#technology-stack)
+4. [Architecture](#architecture)
+5. [Quick Start](#quick-start)
+6. [Docker Deployment](#docker-deployment)
+7. [AI Provider Setup](#ai-provider-setup)
+8. [Testing](#testing)
+9. [Project Layout](#project-layout)
+10. [Key Routes](#key-routes)
+11. [Documentation](#documentation)
+12. [User Guide](#user-guide)
+13. [Known Limitations](#known-limitations)
+14. [License](#license)
 
-## Local development
+---
 
-Use Python 3.11 or a compatible version supported by the dependencies. For the default local setup, Django uses SQLite when `DATABASE_URL` is unset.
+## Features
 
-1. Create and activate a virtual environment, then install dependencies:
+### For guests
+- **Web booking engine** — search real-time availability, compare room types with per-date pricing, and confirm a reservation in minutes (`/booking/`).
+- **AI receptionist (chat)** — a natural-language agent at `/chat/` that can check availability, quote prices, create and modify bookings, answer policy questions, and hand off to staff. Supports conversation summarization for long sessions.
+- **Voice receptionist** — the same agent over your microphone at `/voice/`, with streamed voice responses and live transcript.
+- **Guest accounts** — email registration plus optional Google single sign-on (django-allauth). A self-service portal at `/accounts/profile/` for bookings, profile, and loyalty balance.
+- **Loyalty points** — earned automatically on completed stays (redemption is on the roadmap; see [ROADMAP.md](ROADMAP.md)).
 
-   ```powershell
-   python -m venv .venv
-   .venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   Copy-Item .env.example .env
-   ```
+### For staff
+- **Operations dashboard** (`/dashboard/`) — occupancy KPIs, live room grid, today's arrivals/departures, and recent booking activity at a glance.
+- **Full booking lifecycle** — confirm, modify, cancel, check-in, check-out, and no-show actions with automatic pricing and cancellation-policy calculation.
+- **Inventory & pricing management** — room types, rooms, date-based pricing rules, rate plans, promo codes, and surcharges via REST API and Django admin.
+- **Front-desk extras** — group bookings, split stays, waitlist, digital keys, pre-arrival messages, and PDF invoices.
+- **Daily flash report** — one-page operational summary at `/reports/flash/`.
 
-   On macOS or Linux, activate with `source .venv/bin/activate` and copy the sample environment with `cp .env.example .env`.
+### Platform
+- **Payments** — Stripe PaymentIntents can be attached to bookings (`/api/payments/`), with status polling, webhook support, and cancellation-policy refund estimates (automatic capture/refund execution is not yet wired).
+- **Provider failover** — the AI agent switches to fallback providers automatically, with a circuit breaker protecting repeated failures (`ai_providers/factory.py`).
+- **Observability** — correlation-ID middleware (`X-Corr-Id` response header) and structured JSON logging on every request.
+- **Bilingual** — all guest-facing templates localized for English and Polish.
+- **REST API** — ~50 DRF endpoints covering bookings, inventory, pricing, payments, AI configuration, and calendar sync.
 
-2. Configure an AI provider. The `seed_providers` command sets up Ollama with `qwen2.5:3b` for English and Polish agent settings. For this option, install and start Ollama, then pull the model:
+---
 
-   ```sh
-   ollama pull qwen2.5:3b
-   ```
+## Screenshots
 
-   Alternatively, configure an active `AIProvider` and `AgentSettings` in Django for OpenAI or Anthropic, supplying credentials through environment variables. Do not commit real credentials to the repository.
+Captured during live end-to-end testing (see [Testing](#testing)).
 
-3. Apply migrations and initialize the AI provider settings:
+| | |
+|---|---|
+| ![Landing page](docs/screenshots/01-homepage.png) *Public landing page with room showcase* | ![Booking search](docs/screenshots/02-booking-search-results.png) *Real-time availability search* |
+| ![Confirmation form](docs/screenshots/03-booking-confirm-form.png) *Guest details & live pricing* | ![Booking confirmed](docs/screenshots/04-booking-confirmed.png) *Instant booking confirmation* |
+| ![AI chat](docs/screenshots/05-chat-reception.png) *AI receptionist chat* | ![Voice reception](docs/screenshots/06-voice-reception.png) *Voice receptionist* |
+| ![Staff dashboard](docs/screenshots/07-dashboard.png) *Staff operations dashboard* | ![Guest portal](docs/screenshots/08-account-portal.png) *Guest account portal* |
+
+---
+
+## Technology Stack
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Language | Python 3.11 | Matches the Docker image (`python:3.11-slim`) |
+| Web framework | Django 4.2.16 | LTS release |
+| REST API | Django REST Framework 3.15.2 | Session + Token authentication |
+| Database | SQLite (dev) / PostgreSQL 16 (Compose) | Configured via `DATABASE_URL` (dj-database-url) |
+| Cache / broker | Redis 7 (Compose service) | Available for deployments; not yet used by app code |
+| AI providers | OpenAI 1.40, Anthropic 0.27, Ollama | Runtime-switchable, per-language agent settings |
+| Payments | Stripe SDK | PaymentIntents + webhooks, API version 2024-09-30 |
+| Auth | django-allauth 65.22.1 | Email + Google OAuth SSO |
+| Notifications | Twilio 7.11 (SMS/WhatsApp), SMTP email | Event-driven on booking lifecycle |
+| Calendar | Google API client 2.149 | Best-effort booking sync |
+| Frontend | Server-rendered templates + vanilla JS | No build step; dark mode included |
+| Voice | Web Speech API + streaming turn endpoint | Optional OpenLine telephony integration |
+| Static files | WhiteNoise 6.7 | Direct from Django, CDN-ready |
+| WSGI server | Gunicorn 23.0 | 3 workers × 4 threads in Docker |
+| Testing | pytest 8.2, pytest-django 4.9, pytest-cov, Playwright | 293 tests; human-mimicking E2E script |
+| Deployment | Docker (multi-stage), Docker Compose, Nginx, Certbot | Non-root container, `/health/` probe |
+
+---
+
+## Architecture
+
+Business logic lives in service layers (`services.py` per app), not in views. The AI agent is a tool-using loop over swappable provider clients, wrapped in a failover chain with a circuit breaker. Every request carries a correlation ID propagated to logs via `X-Corr-Id`.
+
+```text
+ Guest (browser: chat / voice / booking)     Staff (dashboard / admin / API)
+        │                                            │
+        ▼                                            ▼
+ ┌────────────────── Django 4.2 ────────────────────┐
+ │  chat · voice · bookings · payments · accounts   │
+ │  ai_providers                                    │
+ │      │               │                  │        │
+ │      ▼               ▼                  ▼        │
+ │  AI provider    Stripe / Twilio /    Service     │
+ │  chain (OpenAI  Google Calendar      layer + ORM │
+ │  → Anthropic → Ollama, circuit breaker)          │
+ └──────────────────────────────────────────────────┘
+        │
+        ▼
+  SQLite (dev) / PostgreSQL 16 (prod) · WhiteNoise static · Gunicorn
+```
+
+See [DOCUMENTATION.md](DOCUMENTATION.md) Appendix A for the full data-flow diagram and Appendix B for the booking lifecycle state machine.
+
+---
+
+## Quick Start
+
+Requires Python 3.11 (or a compatible version). Without `DATABASE_URL`, Django uses SQLite automatically.
+
+```powershell
+# Windows (PowerShell)
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+```sh
+# macOS / Linux
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
+
+1. **Migrate and seed** the AI provider configuration:
 
    ```sh
    python manage.py migrate
    python manage.py seed_providers
    ```
 
-4. Optionally add sample rooms, pricing, rate plans, promo codes, and a demo booking, then start the server:
+2. **Configure an AI provider** (see [AI Provider Setup](#ai-provider-setup)).
+
+3. **Optionally load demo data** — sample rooms, pricing rules, rate plans, promo codes, and one demo booking:
 
    ```sh
    python manage.py seed_data
+   ```
+
+   > ⚠️ `seed_data` is for fresh development databases only: re-running it deletes and recreates inventory and bookings.
+
+4. **Run the server** and open [http://localhost:8000/](http://localhost:8000/):
+
+   ```sh
    python manage.py runserver
    ```
 
-   **Note:** `seed_data` is intended for a fresh development database. Running it again deletes and recreates room inventory and bookings.
+Key pages: landing `/` · dashboard `/dashboard/` · chat `/chat/` · voice `/voice/` · booking `/booking/`.
 
-5. Open [http://localhost:8000/](http://localhost:8000/). The staff dashboard is at `/dashboard/`; browser chat and voice are at `/chat/` and `/voice/`.
+## Docker Deployment
 
-Set `DATABASE_URL` to use a database other than the local SQLite default. See `.env.example` and `hotel_ai/settings.py` for the supported environment configuration. Google Calendar, Google sign-in, and OpenLine features require their respective external credentials and setup.
-
-## Docker Compose
-
-The development Compose file defines web, PostgreSQL, and Redis services. Copy `.env.example` to `.env`, configure the environment for your setup, and run:
+The development Compose file defines `web`, PostgreSQL 16, and Redis 7 services:
 
 ```sh
+cp .env.example .env
 docker compose up --build
 ```
 
-The web container applies migrations, collects static files, and seeds the AI provider configuration on startup. The application is exposed at [http://localhost:8888/](http://localhost:8888/). The sample `.env.example` does not set `DATABASE_URL`, so Django uses SQLite unless you configure `DATABASE_URL` and provide a PostgreSQL driver for the Compose database. To load sample hotel data into the running application, use `docker compose exec web python manage.py seed_data`; the reset warning above also applies. `docker-compose.prod.yml` contains a separate production-oriented configuration with Nginx and Certbot services.
-
-## Tests
-
-Run the test suite from the repository root:
+The web container applies migrations, collects static files, and seeds AI provider settings on startup (see `entrypoint.sh`). The app is exposed at [http://localhost:8888/](http://localhost:8888/). To load demo data into the running container:
 
 ```sh
-python -m pytest
+docker compose exec web python manage.py seed_data
 ```
 
-## Project layout
+`docker-compose.prod.yml` adds Nginx, Certbot (TLS), resource limits, and health checks for production-style deployment. **Note:** if you point Django at the Compose PostgreSQL service, add a PostgreSQL driver (e.g. `psycopg[binary]`) to the image — `requirements.txt` currently ships without one because the default setup uses SQLite.
+
+## AI Provider Setup
+
+The `seed_providers` management command configures the agent to use **Ollama** with `qwen2.5:3b` for both English and Polish:
+
+```sh
+ollama pull qwen2.5:3b
+```
+
+Alternatively, create an active `AIProvider` + `AgentSettings` pair in Django (admin or `/api/ai/`) for **OpenAI** or **Anthropic**, supplying credentials through environment variables (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY` — see `.env.example`). Never commit real credentials. When the primary provider is unreachable, the agent fails over down the configured provider chain; if every provider fails, guests see a graceful "service unavailable" message.
+
+## Testing
+
+```sh
+python -m pytest            # full suite (293 tests)
+python -m pytest --cov      # with coverage report
+```
+
+The suite covers bookings, the AI agent and providers, accounts, chat, and voice. A small number of pre-existing failures are known: one `django-openline` packaging test and two voice history tests (tracked for cleanup).
+
+For end-to-end, human-mimicking testing there is a standalone Playwright script that drives the full guest journey (homepage → availability search → booking → confirmation) with video and screenshot capture:
+
+```sh
+pip install playwright && playwright install chromium
+python playwright_tests/mimic_human_booking_flow.py   # against a live server on :8000
+```
+
+Screenshots in [docs/screenshots/](docs/screenshots/) were produced by a live manual walkthrough of every major flow: public landing, availability search, booking creation via the web form, AI chat, voice page, staff dashboard with a live check-in, guest account portal, and Django admin.
+
+## Project Layout
 
 ```text
 hotel_ai/
-├── accounts/              Guest profiles, account portal, and booking linking
-├── ai_providers/          Provider configuration and reservation agent
-├── bookings/              Inventory, pricing, reservations, and REST API
-├── calendar_integration/  Google Calendar synchronization
-├── chat/                  Text conversation interface
-├── voice/                 Voice conversation and OpenLine handling
-├── settings.py            Django settings
-└── urls.py                Root routes and health endpoint
-templates/                 Dashboard, guest, chat, and voice pages
-django-openline/           OpenLine integration package
+├── accounts/             Guest profiles, account portal, booking linking
+├── ai_providers/         Provider clients, failover/circuit breaker, reservation agent
+├── bookings/             Inventory, pricing, reservations, REST API, reporting
+├── payments/             Stripe PaymentIntents, status, webhooks
+├── calendar_integration/ Google Calendar synchronization
+├── chat/                 Text conversation interface
+├── voice/                Voice conversation and OpenLine handling
+├── middleware.py         Correlation-ID middleware (X-Corr-Id)
+├── correlation_id.py     Structured-logging filter
+├── settings.py           Django settings
+└── urls.py               Root routes and health endpoint
+templates/                Dashboard, guest, chat, voice, and booking pages
+django-openline/          OpenLine integration package (editable install)
+playwright_tests/         Human-mimicking end-to-end browser flow
+docs/screenshots/         Live-tested application screenshots
+nginx/                    Production Nginx configuration
 ```
 
-## Main routes
+## Key Routes
 
-- `/` — landing page
-- `/dashboard/` — staff dashboard
-- `/chat/` and `/voice/` — guest conversation interfaces
-- `/api/` — booking, inventory, pricing, and guest-related REST endpoints
-- `/health/` — application health response
-- `/admin/` — Django administration
-- `/accounts/profile/` — guest account portal
-- `/integrations/openline/` — OpenLine integration endpoint
-
-## License
-
-Internal prototype; no license has been assigned.
-
----
+| Route | Purpose |
+|---|---|
+| `/` | Landing page with room showcase |
+| `/booking/`, `/booking/confirm` | Public booking engine and confirmation |
+| `/chat/`, `/voice/` | AI receptionist (text and voice) |
+| `/dashboard/` | Staff operations dashboard |
+| `/accounts/profile/` | Guest account portal |
+| `/login/`, `/signup/`, `/google/login/` | Authentication (email + Google SSO) |
+| `/admin/` | Django administration |
+| `/api/` | Bookings, inventory, pricing, availability, invoices, loyalty (~45 endpoints) |
+| `/api/payments/` | Stripe payment intents, status, and webhooks |
+| `/api/ai/`, `/api/calendar/` | AI provider config, calendar sync |
+| `/reports/flash/` | Daily operations flash report |
+| `/integrations/openline/` | OpenLine voice/webhook integration |
+| `/health/` | Health probe with database connectivity status |
 
 ## Documentation
 
-This project has several complementary documentation sources:
+- **[DOCUMENTATION.md](DOCUMENTATION.md)** — detailed technical documentation: architecture, domain models, REST API reference, AI provider system, voice/chat, calendar integration, email/templates, testing, deployment, and security notes (Appendix A: data-flow diagram; Appendix B: booking lifecycle state machine).
+- **[USER_GUIDE.md](USER_GUIDE.md)** — step-by-step guide for guests and staff (also summarized below).
+- **[ROADMAP.md](ROADMAP.md)** — current state and prioritized future work.
 
-- **[DOCUMENTATION.md](DOCUMENTATION.md)** — Detailed technical documentation covering architecture, domain models, REST API, AI provider system, voice/chat, calendar integration, email/templates, testing, deployment, and security considerations.
-- **[USER_GUIDE.md](USER_GUIDE.md)** — User guide for guests and staff, covering getting started, bookings, account management, AI receptionist, dashboard, voice calls, loyalty points, and support.
-- **[ROADMAP.md](ROADMAP.md)** — Roadmap with current state, completed items, and prioritized future work organized by feature area.
-- **[memory/MEMORY.md](memory/MEMORY.md)** — Auto-persistent memory across conversations, containing feedback notes and guidelines.
+## User Guide
 
----
+A full walkthrough lives in [USER_GUIDE.md](USER_GUIDE.md). Quick reference:
 
-## Screenshots & Diagrams
+### Getting started as a guest
+1. Open the site and switch language (English/Polski) or theme from the header.
+2. **Book a Room** to search dates and guests; pick a room type and confirm with your details — you receive a booking reference instantly.
+3. Or **chat with the AI receptionist**: ask *"Do you have a double room available this weekend?"* and it will search, quote, and can create the booking for you. Prefer talking? Use **Voice Call** and speak naturally.
 
-Visual assets (screenshots, diagrams, flowcharts) can be added to the `docs/` directory or referenced from here. Consider adding:
+### Managing your stay
+- **Sign up / Sign in** (email or Google) to access `/accounts/profile/`: view and manage bookings, update your profile, and track loyalty points.
+- Loyalty points are earned automatically on completed stays (redemption for discounts is planned, not yet active).
+- Booking confirmations, reminders, and invoices (PDF) arrive by email; SMS/WhatsApp notifications when configured.
 
-- **Data flow diagram** — illustrating guest → AI agent → staff flow
-- **Booking lifecycle diagram** — state machine visualization
-- **Dashboard screenshot** — staff operations center UI
-- **Chat/voice interface screenshots** — guest-facing screens
+### For staff
+- Sign in with a staff account and open **`/dashboard/`**: occupancy KPIs, the room grid, and today's arrivals/departures.
+- From the dashboard (or REST API / admin) perform lifecycle actions: **confirm, check in, check out, cancel, no-show, modify**. Cancellation policies are calculated automatically, and Stripe payment intents can be attached to bookings (capture/refund automation is on the roadmap).
+- Use **`/reports/flash/`** for the daily operations summary and **`/admin/`** for inventory, pricing rules, rate plans, and promo-code management.
 
-See `DOCUMENTATION.md` Appendix A for an existing data flow diagram, and Appendix B for the booking lifecycle state machine.
+### Troubleshooting
+- **Chat/voice replies fail** — no AI provider is reachable; configure OpenAI/Anthropic credentials or start Ollama (see [AI Provider Setup](#ai-provider-setup)). Guests see a polite unavailable message meanwhile.
+- **Voice page doesn't listen** — browser microphone permission is required; use Chrome/Edge over `localhost` or HTTPS.
+- **Resetting demo data** — `python manage.py seed_data` (destructive; dev only).
+
+## Known Limitations
+
+- **Alpha quality**: the AI agent's tool loop parses model JSON output rather than native function calling (native function calling is used for summarization on OpenAI only).
+- **Redis** is defined in Compose but not yet consumed by Django (no cache/session backend configured).
+- **PostgreSQL driver** is not in `requirements.txt`; SQLite is the default, so Compose Postgres needs a driver added before use.
+- **Payments tests** are not yet written for the `payments` app.
+- Google Calendar, Google SSO, Twilio, and OpenLine require external credentials and are best-effort by design.
+
+## License
+
+Internal prototype; no license has been assigned yet.
