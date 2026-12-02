@@ -105,6 +105,7 @@
       </div>
 
       <form class="guest-form" id="guest-form" novalidate>
+        {% csrf_token %}
         <div class="form-group">
           <label for="first_name">First Name</label>
           <input type="text" id="first_name" required placeholder="John">
@@ -130,12 +131,11 @@
             </select>
           </div>
         </div>
+        <div style="margin-top: 2rem; text-align: right;">
+          <button type="submit" class="btn-submit">Confirm Booking</button>
+          <button type="button" class="btn-secondary" onclick="window.history.back()">Cancel</button>
+        </div>
       </form>
-
-      <div style="margin-top: 2rem; text-align: right;">
-        <button type="submit" class="btn-submit">Confirm Booking</button>
-        <button type="button" class="btn-secondary" onclick="window.history.back()">Cancel</button>
-      </div>
     </div>
   </main>
 
@@ -152,7 +152,18 @@
     document.getElementById('summary-checkin').textContent = checkIn ? new Date(checkIn).toLocaleDateString('en-GB') : '—';
     document.getElementById('summary-checkout').textContent = checkOut ? new Date(checkOut).toLocaleDateString('en-GB') : '—';
     document.getElementById('summary-guests').textContent = guests;
-    document.getElementById('summary-total').textContent = 'From 220 PLN / night';
+    // Fetch the real price for the selected room type and dates.
+    (async () => {
+      try {
+        const resp = await fetch(`/api/pricing/?room_type=${encodeURIComponent(roomType)}&check_in=${encodeURIComponent(checkIn)}&check_out=${encodeURIComponent(checkOut)}`);
+        if (!resp.ok) throw new Error('pricing unavailable');
+        const pricing = await resp.json();
+        document.getElementById('summary-total').textContent =
+          `${pricing.total_price} PLN · ${pricing.nights} night${pricing.nights === 1 ? '' : 's'} (${pricing.effective_price_per_night} PLN / night)`;
+      } catch (err) {
+        document.getElementById('summary-total').textContent = 'Priced at confirmation';
+      }
+    })();
 
     // --- Form submission ---
     const form = document.getElementById('guest-form');
@@ -174,7 +185,7 @@
       submitBtn.textContent = 'Saving...';
 
       try {
-        const resp = await fetch('/api/bookings/', {
+        const resp = await fetch('/api/bookings/create/', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -204,7 +215,7 @@
             <p class="confirm-summary"><strong>Check-in:</strong> ${new Date(checkIn).toLocaleDateString('en-GB')}</p>
             <p class="confirm-summary"><strong>Check-out:</strong> ${new Date(checkOut).toLocaleDateString('en-GB')}</p>
             <p class="confirm-summary"><strong>Guests:</strong> ${guests}</p>
-            <p class="confirm-summary"><strong>Total:</strong> ${data.total_price} ${data.currency}</p>
+            <p class="confirm-summary"><strong>Total:</strong> ${data.booking.total_price} ${data.booking.currency}</p>
             <p class="confirm-summary">${data.message}</p>
             <button type="button" onclick="window.location.href='/'">Back Home</button>
           `;
@@ -222,9 +233,14 @@
 
     // --- CSRF token helper ---
     function getCSRFToken() {
-      let name = 'XSRF-TOKEN';
-      const cookieValue = document.cookie.match('(^|;\\s*)(' + name + ')=([^;]*)');
-      return cookieValue ? cookieValue[3] : '';
+      // Prefer the template-rendered token, then Django's default 'csrftoken' cookie.
+      const hidden = document.querySelector('input[name="csrfmiddlewaretoken"]');
+      if (hidden && hidden.value) return hidden.value;
+      for (const name of ['csrftoken', 'XSRF-TOKEN']) {
+        const cookieValue = document.cookie.match('(^|;\\s*)(' + name + ')=([^;]*)');
+        if (cookieValue) return cookieValue[3];
+      }
+      return '';
     }
   </script>
 </body>

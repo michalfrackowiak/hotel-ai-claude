@@ -688,11 +688,14 @@
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
       });
       const data = await resp.json();
-      if (!data.available) {
+      // The availability endpoint returns a list of room-type rows.
+      const rooms = Array.isArray(data) ? data : (data && data.results ? data.results : []);
+      const anyAvailable = rooms.some(item => item.available);
+      if (!anyAvailable) {
         roomGrid.innerHTML = '<p class="empty-msg">No rooms available for these dates.</p>';
         return;
       }
-      renderRooms(data);
+      renderRooms(rooms);
     } catch (err) {
       roomGrid.innerHTML = '<p class="empty-msg">Error loading rooms. Please try again.</p>';
     }
@@ -704,9 +707,11 @@
       return;
     }
     roomGrid.innerHTML = '';
-    data.forEach(item => {
+    // Show only room types that actually have availability for the selected dates.
+    data.filter(item => item.available).forEach(item => {
       const card = document.createElement('div');
       card.className = 'room-card';
+      const currency = item.currency || 'PLN';
       card.innerHTML = `
         <div class="room-card-head">
           <h3>${item.room_type}</h3>
@@ -714,8 +719,8 @@
         </div>
         <div class="room-card-body">
           <p>${item.capacity} guests max · Free cancellation</p>
-          <p class="room-price">${item.effective_price_per_night} ${item.currency} / night</p>
-          <p class="room-total">Total stay: ${item.total_price} ${item.currency}</p>
+          <p class="room-price">${item.effective_price_per_night} ${currency} / night</p>
+          <p class="room-total">Total stay: ${item.total_price} ${currency}</p>
         </div>
         <div class="room-card-foot">
           <button class="btn" onclick="window._selectRoom('${item.room_type}')">Select this room</button>
