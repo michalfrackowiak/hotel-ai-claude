@@ -60,6 +60,7 @@ Captured during live end-to-end testing (see [Testing](#testing)).
 | ![Confirmation form](docs/screenshots/03-booking-confirm-form.png) *Guest details & live pricing* | ![Booking confirmed](docs/screenshots/04-booking-confirmed.png) *Instant booking confirmation* |
 | ![AI chat](docs/screenshots/05-chat-reception.png) *AI receptionist chat* | ![Voice reception](docs/screenshots/06-voice-reception.png) *Voice receptionist* |
 | ![Staff dashboard](docs/screenshots/07-dashboard.png) *Staff operations dashboard* | ![Guest portal](docs/screenshots/08-account-portal.png) *Guest account portal* |
+| ![Landing page in Polish](docs/screenshots/10-landing-polish.png) *Bilingual: the same page in Polish* | ![Dashboard after check-in](docs/screenshots/11-dashboard-checked-in.png) *Room grid after a live check-in* |
 
 ---
 
@@ -193,14 +194,15 @@ python -m pytest --cov      # with coverage report
 
 The suite covers bookings, the AI agent and providers, accounts, chat, and voice. A small number of pre-existing failures are known: one `django-openline` packaging test and two voice history tests (tracked for cleanup).
 
-For end-to-end, human-mimicking testing there is a standalone Playwright script that drives the full guest journey (homepage → availability search → booking → confirmation) with video and screenshot capture:
+For end-to-end, human-mimicking testing there is a standalone Playwright script that drives the real application like a person would — searching availability, completing a booking, chatting with the receptionist, signing in as staff, and checking the guest in — with assertions, video recording, and screenshot capture:
 
 ```sh
 pip install playwright && playwright install chromium
-python playwright_tests/mimic_human_booking_flow.py   # against a live server on :8000
+python manage.py runserver                            # terminal 1
+python playwright_tests/mimic_human_booking_flow.py   # terminal 2 (19 assertions)
 ```
 
-Screenshots in [docs/screenshots/](docs/screenshots/) were produced by a live manual walkthrough of every major flow: public landing, availability search, booking creation via the web form, AI chat, voice page, staff dashboard with a live check-in, guest account portal, and Django admin.
+It covers 12 stages: health probe, landing page, EN→PL language switch, availability search, room selection with live pricing, guest details + confirmation, AI chat (reply or graceful fallback), voice page, staff sign-in, dashboard, a live front-desk check-in (arrival badge flips to *Checked-in*), and the guest portal/admin. Every screenshot in [docs/screenshots/](docs/screenshots/) is produced by this test, so the docs can be regenerated any time with one command.
 
 ## Project Layout
 

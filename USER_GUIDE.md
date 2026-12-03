@@ -1,9 +1,11 @@
 # Hotel AI — User Guide
 
-**Version:** Alpha (v6.1.3)  
-**Last Updated:** 2026-12-01
+**Version:** Alpha (Django 4.2.16)
+**Last Updated:** 2026-12-03
 
 This guide helps guests and staff use the Hotel AI application. For administrator and developer documentation, see `DOCUMENTATION.md`.
+
+All screenshots below are captured automatically by the live mimic-human test (`playwright_tests/mimic_human_booking_flow.py`) — see the README for how to regenerate them.
 
 ---
 
@@ -38,6 +40,10 @@ This guide helps guests and staff use the Hotel AI application. For administrato
 2. To start a conversation, click **Chat** or **Voice** — no login required for basic queries.
 3. To make a booking, you'll need to [create an account](#3-account-management) or log in.
 
+![Landing page](docs/screenshots/01-homepage.png)
+
+The interface is bilingual — switch between English and Polski from the header ([landing page in Polish](docs/screenshots/10-landing-polish.png)).
+
 ---
 
 ## 2. Making a Booking
@@ -67,17 +73,26 @@ This guide helps guests and staff use the Hotel AI application. For administrato
 ### Example: Creating a Booking via the Web Form
 
 1. Visit `/booking/` to see the guest-facing booking form.
-2. Select room type, dates, and guest count.
-3. Fill in guest details.
-4. Click **Confirm Booking**.
-5. You'll be redirected to a confirmation page with your booking number.
+2. Select your dates and guest count, then click **Search** — the page shows live availability with per-night and total pricing.
+
+   ![Availability search](docs/screenshots/02-booking-search-results.png)
+
+3. Click **Select this room** on a room type; the confirmation page shows the real total for your dates.
+
+   ![Confirmation form](docs/screenshots/03-booking-confirm-form.png)
+
+4. Fill in guest details.
+5. Click **Confirm Booking**.
+6. You'll be redirected to a confirmation page with your booking number.
+
+   ![Booking confirmed](docs/screenshots/04-booking-confirmed.png)
 
 ### Booking Confirmation
 
 - After booking, you receive a confirmation email (if email is provided).
 - Your booking number is displayed on the confirmation page.
 - Confirmation includes: room type, dates, guest count, total price, cancellation policy.
-- Digital key is automatically generated and can be accessed via `/digital-keys/<id>/`.
+- Digital key is automatically generated and can be retrieved via `/api/digital-keys/<id>/`.
 
 ---
 
@@ -101,6 +116,8 @@ Once logged in, the guest portal (`/accounts/profile/`) provides:
 | **Password change** | Update your password (session is retained — see note below) |
 | **Booking links** | Link or unlink bookings to your account |
 
+![Guest account portal](docs/screenshots/08-account-portal.png)
+
 ### Password Change Note
 
 When you change your password using the form at `/accounts/profile/`, **your current session is retained** and you remain logged in. This is the expected behavior — you do not need to log in again.
@@ -123,6 +140,10 @@ The chat interface lets you converse with the AI hotel receptionist:
 - The AI can help with: room availability, booking creation, rate plan questions, promo codes, loyalty points, and general hotel information.
 - Conversation history is saved per session (cleared when the browser tab closes).
 - Language can be switched between English and Polish using the language toggle.
+
+![AI chat reception](docs/screenshots/05-chat-reception.png)
+
+If no AI provider is configured or reachable, the receptionist replies with a polite "service temporarily unavailable" message instead of crashing — staff should check the provider configuration (see README → AI Provider Setup).
 
 ### Voice Interface (`/voice/`)
 
@@ -174,6 +195,8 @@ The receptionist can assist with:
 | **Date selector** | Query the system for any date range (not just today) |
 | **Language toggle** | Switch between English and Polish dashboard localization |
 
+![Staff operations dashboard](docs/screenshots/07-dashboard.png)
+
 ### Key Dashboard Actions
 
 - **Create booking**: Click **New Booking** to open the booking form.
@@ -181,6 +204,10 @@ The receptionist can assist with:
 - **Check in/out**: Select a PENDING or CONFIRMED booking and check in/out.
 - **Cancel booking**: Select a booking and cancel (refund estimate shown).
 - **View booking details**: Click any booking in the list for full details.
+
+After a check-in, the room tile turns orange and the arrival badge flips to *Checked-in*:
+
+![Dashboard after check-in](docs/screenshots/11-dashboard-checked-in.png)
 
 ---
 
