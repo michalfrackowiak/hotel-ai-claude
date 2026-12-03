@@ -1,4 +1,8 @@
+<div align="center">
+  <img src="docs/logo/logo.png" alt="Hotel AI logo" width="140" />
+
 # Hotel AI — AI Reception & Hotel Operations Platform
+</div>
 
 **Hotel AI** is a full-stack hotel reception and operations application built with **Django**. Guests interact with a tool-using AI reservation agent through **text chat** or **browser voice**, while staff run the front desk from a real-time **operations dashboard** and a comprehensive **REST API**. The application is fully bilingual (**English / Polish**) and ships with a complete booking engine, payments (Stripe), guest accounts with Google sign-in, loyalty points, and production-style Docker deployment.
 
@@ -222,7 +226,9 @@ hotel_ai/
 templates/                Dashboard, guest, chat, voice, and booking pages
 django-openline/          OpenLine integration package (editable install)
 playwright_tests/         Human-mimicking end-to-end browser flow
+docs/logo/                App logo, alternates, and favicon source
 docs/screenshots/         Live-tested application screenshots
+static/logo/              Favicon and logo served with the app
 nginx/                    Production Nginx configuration
 ```
 

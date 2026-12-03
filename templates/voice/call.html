@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% if language == 'pl' %}Głosowa recepcja Hotel Aurora{% else %}Hotel Aurora · Voice Reception{% endif %}</title>
+  <link rel="icon" type="image/png" href="/static/logo/favicon.png">
+<title>{% if language == 'pl' %}Głosowa recepcja Hotel Aurora{% else %}Hotel Aurora · Voice Reception{% endif %}</title>
   <style>
     :root {
       --primary: #1a73e8;
@@ -558,7 +559,7 @@
 <body>
   <header class="header">
     <a href="/?lang={{ language }}" class="back-btn">&larr; {% if language == 'pl' %}Powrót{% else %}Back{% endif %}</a>
-    <a href="/" class="logo"><div class="logo-icon">A</div> Hotel Aurora</a>
+    <a href="/" class="logo"><img src="/static/logo/favicon.png" alt="Hotel AI logo" class="logo-icon" style="background:none;object-fit:contain;"> Hotel Aurora</a>
     <a href="/chat/?lang={{ language }}" class="chat-link">💬 {% if language == 'pl' %}Czat{% else %}Chat{% endif %}</a>
     <button id="themeSwitch" style="border:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:0.5rem;cursor:pointer;font-size:1rem;" title="{% if language == 'pl' %}Ciemny motyw{% else %}Dark theme{% endif %}">🌙</button>
   </header>
