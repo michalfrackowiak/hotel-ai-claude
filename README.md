@@ -232,6 +232,71 @@ static/logo/              Favicon and logo served with the app
 nginx/                    Production Nginx configuration
 ```
 
+## Project Map
+
+The map below is generated from the repository's knowledge graph (via [graphify](https://github.com/Graphify-Labs/graphify), parsed locally with tree-sitter — no LLM, nothing leaves the machine).
+
+**Graph stats:** 143 code files · 1,725 nodes · 4,130 edges · **0 circular import dependencies**
+
+```mermaid
+graph LR
+  subgraph Django project — hotel_ai/
+    core["settings.py · urls.py · middleware.py"]
+    bookings["bookings\ninventory · pricing · reservations · REST API"]
+    agent["ai_providers\nreservation agent · provider failover"]
+    chat["chat\ntext interface"]
+    voice["voice\nvoice interface"]
+    accounts["accounts\nguest portal · profiles"]
+    payments["payments\nStripe PaymentIntents"]
+    calendar["calendar_integration\nGoogle Calendar sync"]
+  end
+  ui["templates\nEN/PL guest & staff pages"]
+  openline["django-openline\nOpenLine integration"]
+
+  chat -->|agent turns| agent
+  voice -->|agent turns| agent
+  chat -->|bookings| bookings
+  voice -->|bookings| bookings
+  agent -->|availability · create booking| bookings
+  accounts <-->|booking linking| bookings
+  calendar -->|sync bookings| bookings
+  voice -->|webhooks| openline
+  core -->|routing| bookings
+  ui -.->|renders| bookings
+```
+
+### Architectural hubs (god nodes)
+
+The most connected nodes — where a change ripples widest:
+
+| Node | Edges | Role |
+|---|---|---|
+| `Booking` | 112 | Central domain model — every app touches it |
+| `ReservationAgent` | 106 | The tool-using AI agent |
+| `Client` | 93 | Guest identity across bookings, accounts, chat, voice |
+| `RoomType` | 68 | Inventory anchor for pricing and availability |
+| `create_booking()` | 60 | The one service function all booking paths funnel through |
+| `Room` | 59 | Physical inventory |
+| `Conversation` | 51 | Chat/voice session state |
+| `BookingStatus` | 44 | Lifecycle state machine |
+| `AIProvider` | 41 | Provider configuration model |
+| `BaseAIProvider` | 40 | Provider client contract |
+
+### Interactive map
+
+`graphify-out/GRAPH_TREE.html` is a self-contained, collapsible D3 tree of the whole codebase — open it in a browser to explore every module, class, and function and what connects to it.
+
+### Regenerating the map
+
+```sh
+pip install graphifyy
+cd <repository root>            # outputs land in ./graphify-out/
+graphify extract . --code-only --no-cluster   # rebuild graph.json from AST (no API key needed)
+graphify tree --label "Hotel AI"              # rebuild the interactive GRAPH_TREE.html
+graphify god-nodes --top 10                   # architectural hubs
+graphify cycles                               # circular import check
+```
+
 ## Key Routes
 
 | Route | Purpose |
